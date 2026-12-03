@@ -6,9 +6,21 @@ DIR = "/tmp/droiddeck-lowlat"
 ATOM = "GAMESCOPE_FPS_LIMIT"
 
 
+class Ended(Exception):
+    pass
+
+
 def guest(command):
-    out = subprocess.run(["droiddeckctl", "guest", "--", "sh", "-c", command], capture_output=True, text=True, timeout=30).stdout
-    return json.loads(out[out.index("{"):])["stdout"]["text"]
+    for _ in range(3):
+        out = subprocess.run(["droiddeckctl", "guest", "--", "sh", "-c", command], capture_output=True, text=True, timeout=30).stdout
+        answer = json.loads(out[out.index("{"):])
+        if "stdout" in answer:
+            return answer["stdout"]["text"]
+        error = answer.get("error", {})
+        if error.get("code") == "NO_ACTIVE_SESSION":
+            break
+        time.sleep(1)
+    raise Ended(f"guest command failed: {error}")
 
 
 def gamescope_limit():
@@ -19,7 +31,7 @@ def gamescope_limit():
 def set_gamescope(fps):
     guest(f"DISPLAY=:0 xprop -root -f {ATOM} 32c -set {ATOM} {fps}")
     if gamescope_limit() != fps:
-        sys.exit(f"could not set gamescope's limit to {fps}")
+        raise Ended(f"could not set gamescope's limit to {fps}")
 
 
 def set_layer(fps, frames=1):
@@ -40,7 +52,7 @@ def main():
     ap.add_argument("--fps", type=int, default=60)
     ap.add_argument("--seconds", type=int, default=30)
     ap.add_argument("--rounds", type=int, default=3)
-    ap.add_argument("--settle", type=int, default=90, help="seconds from the game's first frame to the first phase")
+    ap.add_argument("--settle", type=int, default=45, help="seconds from the game's first frame to the first phase")
     ap.add_argument("--wait", type=int, default=2400)
     a = ap.parse_args()
     os.makedirs(DIR, exist_ok=True)
@@ -54,7 +66,10 @@ def main():
         time.sleep(2)
     print("layer loaded", flush=True)
     time.sleep(a.settle)
-    before = gamescope_limit()
+    try:
+        before = gamescope_limit()
+    except Ended as e:
+        sys.exit(f"the session ended before the first phase: {e}")
     phases = []
     try:
         for _ in range(a.rounds):
@@ -65,9 +80,14 @@ def main():
                 time.sleep(a.seconds)
                 phases.append((name, start + 4, time.monotonic()))
                 print(name, "done", flush=True)
+    except Ended as e:
+        print(f"stopped early: {e}")
     finally:
         set_layer(0)
-        set_gamescope(before)
+        try:
+            set_gamescope(before)
+        except Ended as e:
+            print(f"gamescope's limit was not put back to {before}: {e}")
     path = max(glob.glob(f"{DIR}/stats-*"), key=os.path.getsize)
     print(f"{path}, cap {a.fps}, gamescope's limit was {before}")
     for name in ("gamescope", "layer", "layer strict"):
