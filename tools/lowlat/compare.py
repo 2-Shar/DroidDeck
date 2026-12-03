@@ -56,12 +56,12 @@ def main():
     ap.add_argument("--wait", type=int, default=2400)
     a = ap.parse_args()
     os.makedirs(DIR, exist_ok=True)
-    for old in glob.glob(f"{DIR}/stats-*"):
+    for old in glob.glob(f"{DIR}/stats-*") + glob.glob(f"{DIR}/frames-*"):
         os.remove(old)
     set_layer(0)
     give_up = time.monotonic() + a.wait
-    # A game still running with an older build of the layer writes lines without "raised".
-    while not any("raised=" in open(p).read() for p in glob.glob(f"{DIR}/stats-*")):
+    # A game still running with an older build of the layer writes lines without "slipped".
+    while not any("slipped=" in open(p).read() for p in glob.glob(f"{DIR}/stats-*")):
         if time.monotonic() > give_up:
             sys.exit("no game loaded the layer")
         time.sleep(2)
@@ -89,7 +89,7 @@ def main():
             set_gamescope(before)
         except Ended as e:
             print(f"gamescope's limit was not put back to {before}: {e}")
-    path = max((p for p in glob.glob(f"{DIR}/stats-*") if "raised=" in open(p).read()), key=os.path.getsize)
+    path = max((p for p in glob.glob(f"{DIR}/stats-*") if "slipped=" in open(p).read()), key=os.path.getsize)
     print(f"{path}, cap {a.fps}, gamescope's limit was {before}")
     for name in ("gamescope", "timer", "follow"):
         got = [r for n, s, e in phases if n == name for r in rows(path, s, e)]

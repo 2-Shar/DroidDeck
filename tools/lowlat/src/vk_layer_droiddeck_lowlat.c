@@ -1,7 +1,7 @@
 // VK_LAYER_DROIDDECK_low_latency: frame limiter that sleeps before the game starts a frame instead of after it has
 // queued one. Idea from Winlator-NeuralScale's fsr4_layer.c (GPL-3.0).
 // $DROIDDECK_LOWLAT_DIR (else $TMPDIR/droiddeck-lowlat) holds "control" ("fps=60 frames=1 follow=1": follow keeps frames just ahead of the display) and receives
-// stats-<pid>; without that folder the layer only passes calls on.
+// stats-<pid> and frames-<pid> (id, presented, shown, target in us, raised, slipped); without that folder the layer only passes calls on.
 #define _GNU_SOURCE
 #include <vulkan/vulkan.h>
 #include <vulkan/vk_layer.h>
@@ -21,6 +21,7 @@
 #define EXPORT __attribute__((visibility("default")))
 #define RING 8
 #define IDS 64
+#define TRACE 16384
 #define CONTROL_CHECK_NS 250000000ll
 #define REPORT_NS 1000000000ll
 #define GPU_TIMEOUT_NS 200000000ull
@@ -67,6 +68,8 @@ struct dev {
     int64_t last_present, reported;
     struct sum interval, gpu_wait, slept, acquired, shown;
     struct { uint64_t id; int64_t at; } ids[IDS];
+    char trace[TRACE];
+    size_t traced;
 };
 
 static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
@@ -168,12 +171,19 @@ static void report(struct dev *d, int64_t now, int fps, int frames, int follow) 
     if (f) {
         fprintf(f, "t=%.1f cap=%d frames=%d fps=%.1f interval_max=%.2f gpu_wait=%.2f slept=%.2f acquire=%.2f "
                    "present_to_shown=%.2f shown_max=%.2f shown_n=%u "
-                   "follow=%d target=%.2f lowest=%.2f raised=%d rest=%d\n",
+                   "follow=%d target=%.2f lowest=%.2f raised=%d rest=%d slipped=%d uneven=%.2f\n",
                 now / 1e9, fps, frames, d->interval.n * 1e9 / (double)(now - d->reported), d->interval.max / 1e6,
                 avg(&d->gpu_wait), avg(&d->slept), avg(&d->acquired), avg(&d->shown), d->shown.max / 1e6, d->shown.n,
-                follow, d->pace.target / 1e6, d->pace.lowest / 1e6, d->pace.raised, d->pace.rest);
+                follow, d->pace.target / 1e6, d->pace.lowest / 1e6, d->pace.raised, d->pace.rest, d->pace.slipped,
+                d->pace.uneven / 1e6);
         fclose(f);
     }
+    snprintf(path, sizeof(path), "%s/frames-%d", g_dir, (int)getpid());
+    if (d->traced && (f = fopen(path, "ae"))) {
+        fwrite(d->trace, 1, d->traced, f);
+        fclose(f);
+    }
+    d->traced = 0;
     d->reported = now;
     memset(&d->interval, 0, sizeof(d->interval));
     memset(&d->gpu_wait, 0, sizeof(d->gpu_wait));
@@ -281,6 +291,10 @@ static void note_shown(struct dev *d, uint64_t id) {
     if (id && d->ids[id % IDS].id == id) {
         add(&d->shown, now - d->ids[id % IDS].at);
         lowlat_shown(&d->pace, now, now - d->ids[id % IDS].at);
+        int n = snprintf(d->trace + d->traced, TRACE - d->traced, "%lld %lld %lld %lld %d %d\n", (long long)id,
+                         (long long)(d->ids[id % IDS].at / 1000), (long long)(now / 1000), (long long)(d->pace.target / 1000),
+                         d->pace.raised, d->pace.slipped);
+        if (n > 0 && (size_t)n < TRACE - d->traced) d->traced += (size_t)n;
         d->ids[id % IDS].id = 0;
     }
     pthread_mutex_unlock(&d->lock);
