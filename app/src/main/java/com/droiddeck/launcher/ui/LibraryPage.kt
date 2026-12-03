@@ -946,7 +946,7 @@ private fun LibraryFilters(sources: List<String>, source: String, onSource: (Str
                         }
                         androidx.compose.runtime.key(id) {
                             val reveal = remember { BringIntoViewRequester() }
-                            LaunchedEffect(source) { if (source == id) reveal.bringIntoView() }
+                            LaunchedEffect(source, scroll.viewportSize) { if (source == id) reveal.bringIntoView() }
                             StoreChip(
                                 label = label, on = source == id, under = fillShown && highlighted == id, key = id, mark = dot ?: pal.signal,
                                 modifier = Modifier.bringIntoViewRequester(reveal).testTag("library-source-$id")

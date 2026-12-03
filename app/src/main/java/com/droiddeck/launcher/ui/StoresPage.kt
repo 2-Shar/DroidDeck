@@ -480,7 +480,7 @@ private fun StoreChips(
                             val signedIn = StoresState.isSignedIn(store) && StoresState.expired[store] != true
                             key(store) {
                                 val reveal = remember { BringIntoViewRequester() }
-                                LaunchedEffect(selected) { if (selected == store.id) reveal.bringIntoView() }
+                                LaunchedEffect(selected, tabScroll.viewportSize) { if (selected == store.id) reveal.bringIntoView() }
                                 StoreChip(
                                     label = store.shortLabel, on = selected == store.id, under = fillShown && highlighted == store.id, key = store.id, mark = sourceColours(store.id).dot,
                                     modifier = Modifier.bringIntoViewRequester(reveal).onGloballyPositioned { bounds[store.id] = it.boundsInParent() },

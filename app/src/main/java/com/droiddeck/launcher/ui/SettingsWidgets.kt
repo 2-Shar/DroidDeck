@@ -303,6 +303,7 @@ private fun launcherOf(view: android.view.View) = view.context.findActivity() as
 
 // A popup is a window of its own, so controller input sent to it never reaches the launcher's.
 private fun Modifier.passSteps(host: android.view.View): Modifier = onPreviewKeyEvent { event ->
+    PadHints.onKey(event.nativeKeyEvent)
     event.nativeKeyEvent.keyCode in StepKeys && launcherOf(host) != null && host.rootView.dispatchKeyEvent(event.nativeKeyEvent)
 }
 

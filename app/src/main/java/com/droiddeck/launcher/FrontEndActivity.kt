@@ -2221,6 +2221,7 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        com.droiddeck.launcher.ui.PadHints.onKey(event)
         if (com.droiddeck.launcher.ui.AgentPet.handleBack(this, event)) return true
         if (compatLaunch != null) {
             if (event.keyCode == KeyEvent.KEYCODE_BACK || event.keyCode == KeyEvent.KEYCODE_BUTTON_B) {
@@ -2231,7 +2232,6 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
                     KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent.KEYCODE_VOLUME_MUTE)) return true
         }
         if (!triggerKeys.synthesizing && triggerKeys.nativeKey(event)) return true
-        if (event.action == KeyEvent.ACTION_DOWN && com.droiddeck.launcher.ui.ControllerHaptics.fromController(event)) com.droiddeck.launcher.ui.PadHints.shown = true
         val tabStep = com.droiddeck.launcher.ui.dualPageStep(event)
         val tabs = com.droiddeck.launcher.ui.MainTabSteps.handler
         if (tabStep == null && event.action == KeyEvent.ACTION_DOWN) com.droiddeck.launcher.ui.MainTabSteps.otherKeys++
@@ -2259,7 +2259,17 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
 
     private val triggerKeys = com.droiddeck.launcher.input.TriggerKeys { dispatchKeyEvent(it) }
 
-    internal fun onMenuMotion(event: MotionEvent) = triggerKeys.onMotion(event)
+    internal fun onMenuMotion(event: MotionEvent) {
+        showPadHints(event)
+        triggerKeys.onMotion(event)
+    }
+
+    private fun showPadHints(event: MotionEvent) {
+        if (com.droiddeck.launcher.ui.PadHints.shown || event.actionMasked != MotionEvent.ACTION_MOVE ||
+            !com.droiddeck.launcher.input.PadBridge.isControllerMotionEvent(event)) return
+        val device = event.device ?: return
+        com.droiddeck.launcher.ui.PadHints.onMotion(event, com.droiddeck.launcher.input.PadBridge.rightStickUsesRxRy(event, device, rightStickLayouts))
+    }
 
     private val rightStickLayouts = HashMap<Int, Boolean>()
     private val rightStickScrollHandler = android.os.Handler(android.os.Looper.getMainLooper())
@@ -2342,6 +2352,7 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
     }
 
     override fun dispatchGenericMotionEvent(event: android.view.MotionEvent): Boolean {
+        showPadHints(event)
         if (compatLaunch != null && !compatLaunch!!.loading.ended &&
             com.droiddeck.launcher.input.PadBridge.isControllerMotionEvent(event)) {
             stopRightStickScroll()

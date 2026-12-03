@@ -714,6 +714,14 @@ internal fun SheetChips(
         val equal = !width.isSpecified && maxWidth / labels.size.coerceAtLeast(1) >= 96.dp
         val least = if (width.isSpecified) maxOf(width, 64.dp) else 64.dp
         val scroll = rememberScrollState()
+        val fade = with(LocalDensity.current) { 28.dp.roundToPx() }
+        LaunchedEffect(scroll.viewportSize) {
+            val chip = bounds[selected] ?: return@LaunchedEffect
+            val start = chip.left.toInt() - fade
+            val end = chip.right.toInt() + fade
+            if (end > scroll.value + scroll.viewportSize) scroll.scrollTo(end - scroll.viewportSize)
+            else if (start < scroll.value) scroll.scrollTo(start)
+        }
         Box(if (equal) Modifier.fillMaxWidth() else Modifier.edgeFade(scroll).horizontalScroll(scroll).padding(3.dp)) {
             Row(
                 horizontalArrangement = Arrangement.spacedBy(ChipGap),

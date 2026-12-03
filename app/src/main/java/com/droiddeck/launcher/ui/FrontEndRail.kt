@@ -140,6 +140,28 @@ internal fun navigationKeys(s: FrontEndState) = NavTabs.bar(s)
 internal object PadHints {
     var shown by mutableStateOf(false)
 
+    fun onKey(event: android.view.KeyEvent) {
+        if (event.action != android.view.KeyEvent.ACTION_DOWN) return
+        if (android.view.KeyEvent.isGamepadButton(event.keyCode) || ControllerHaptics.fromController(event)) shown = true
+    }
+
+    fun onMotion(event: android.view.MotionEvent, rightStickUsesRxRy: Boolean?) {
+        val rightStick = when (rightStickUsesRxRy) {
+            true -> intArrayOf(android.view.MotionEvent.AXIS_RX, android.view.MotionEvent.AXIS_RY)
+            false -> intArrayOf(android.view.MotionEvent.AXIS_Z, android.view.MotionEvent.AXIS_RZ)
+            null -> intArrayOf()
+        }
+        if ((MOTION_AXES + rightStick).any { kotlin.math.abs(event.getAxisValue(it)) >= MOTION_MIN }) shown = true
+    }
+
+    private const val MOTION_MIN = 0.5f
+    private val MOTION_AXES = intArrayOf(
+        android.view.MotionEvent.AXIS_X, android.view.MotionEvent.AXIS_Y,
+        android.view.MotionEvent.AXIS_HAT_X, android.view.MotionEvent.AXIS_HAT_Y,
+        android.view.MotionEvent.AXIS_LTRIGGER, android.view.MotionEvent.AXIS_RTRIGGER,
+        android.view.MotionEvent.AXIS_BRAKE, android.view.MotionEvent.AXIS_GAS,
+    )
+
     fun onTouch(event: android.view.MotionEvent) {
         if (event.actionMasked == android.view.MotionEvent.ACTION_DOWN && event.isFromSource(android.view.InputDevice.SOURCE_TOUCHSCREEN)) shown = false
     }
