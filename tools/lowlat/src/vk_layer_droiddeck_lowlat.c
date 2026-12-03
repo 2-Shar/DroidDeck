@@ -1,6 +1,6 @@
 // VK_LAYER_DROIDDECK_low_latency: frame limiter that sleeps before the game starts a frame instead of after it has
 // queued one. Idea from Winlator-NeuralScale's fsr4_layer.c (GPL-3.0).
-// $DROIDDECK_LOWLAT_DIR (else $TMPDIR/droiddeck-lowlat) holds "control" ("fps=60 frames=1") and receives
+// $DROIDDECK_LOWLAT_DIR (else $TMPDIR/droiddeck-lowlat) holds "control" ("fps=60 frames=1 follow=1": follow keeps frames just ahead of the display) and receives
 // stats-<pid>; without that folder the layer only passes calls on.
 #define _GNU_SOURCE
 #include <vulkan/vulkan.h>
@@ -76,7 +76,7 @@ static char g_dir[512];
 
 static pthread_mutex_t g_control_lock = PTHREAD_MUTEX_INITIALIZER;
 static int64_t g_checked;
-static int g_on, g_fps, g_frames = 1;
+static int g_on, g_fps, g_frames = 1, g_follow;
 
 __attribute__((constructor)) static void init(void) {
     const char *dir = getenv("DROIDDECK_LOWLAT_DIR"), *tmp = getenv("TMPDIR");
@@ -105,13 +105,14 @@ static void add(struct sum *s, int64_t v) {
     if (v > s->max) s->max = v;
 }
 
-static int control(int64_t now, int *fps, int *frames) {
+static int control(int64_t now, int *fps, int *frames, int *follow) {
     pthread_mutex_lock(&g_control_lock);
     if (!g_checked || now - g_checked >= CONTROL_CHECK_NS) {
         g_checked = now;
         g_on = access(g_dir, F_OK) == 0;
         g_fps = 0;
         g_frames = 1;
+        g_follow = 0;
         char path[600];
         snprintf(path, sizeof(path), "%s/control", g_dir);
         FILE *f = g_on ? fopen(path, "re") : NULL;
@@ -120,16 +121,19 @@ static int control(int64_t now, int *fps, int *frames) {
             while (fscanf(f, "%63s", word) == 1) {
                 sscanf(word, "fps=%d", &g_fps);
                 sscanf(word, "frames=%d", &g_frames);
+                sscanf(word, "follow=%d", &g_follow);
             }
             fclose(f);
         }
         if (g_fps < 0 || g_fps > 1000) g_fps = 0;
         if (g_frames < 0) g_frames = 0;
+        g_follow = g_follow != 0;
         if (g_frames > RING - 2) g_frames = RING - 2;
     }
     int on = g_on;
     *fps = g_fps;
     *frames = g_frames;
+    *follow = g_follow;
     pthread_mutex_unlock(&g_control_lock);
     return on;
 }
@@ -155,7 +159,7 @@ static struct dev *dev_for(const void *obj) {
 static double avg(const struct sum *s) { return s->n ? s->total / 1e6 / s->n : -1; }
 
 // Called with d->lock held.
-static void report(struct dev *d, int64_t now, int fps, int frames) {
+static void report(struct dev *d, int64_t now, int fps, int frames, int follow) {
     if (!d->reported) d->reported = now;
     if (now - d->reported < REPORT_NS) return;
     char path[600];
@@ -163,9 +167,11 @@ static void report(struct dev *d, int64_t now, int fps, int frames) {
     FILE *f = fopen(path, "ae");
     if (f) {
         fprintf(f, "t=%.1f cap=%d frames=%d fps=%.1f interval_max=%.2f gpu_wait=%.2f slept=%.2f acquire=%.2f "
-                   "present_to_shown=%.2f shown_max=%.2f shown_n=%u\n",
+                   "present_to_shown=%.2f shown_max=%.2f shown_n=%u "
+                   "follow=%d target=%.2f\n",
                 now / 1e9, fps, frames, d->interval.n * 1e9 / (double)(now - d->reported), d->interval.max / 1e6,
-                avg(&d->gpu_wait), avg(&d->slept), avg(&d->acquired), avg(&d->shown), d->shown.max / 1e6, d->shown.n);
+                avg(&d->gpu_wait), avg(&d->slept), avg(&d->acquired), avg(&d->shown), d->shown.max / 1e6, d->shown.n,
+                follow, d->pace.target / 1e6);
         fclose(f);
     }
     d->reported = now;
@@ -202,8 +208,8 @@ static VkResult VKAPI_CALL QueuePresent(VkQueue queue, const VkPresentInfoKHR *i
     struct dev *d = dev_for(queue);
     if (!d) return VK_ERROR_DEVICE_LOST;
     int64_t in = now_ns();
-    int fps, frames;
-    if (!control(in, &fps, &frames)) return d->present(queue, info);
+    int fps, frames, follow;
+    if (!control(in, &fps, &frames, &follow)) return d->present(queue, info);
 
     pthread_mutex_lock(&d->lock);
     for (const VkBaseInStructure *s = info->pNext; s; s = s->pNext) {
@@ -227,7 +233,7 @@ static VkResult VKAPI_CALL QueuePresent(VkQueue queue, const VkPresentInfoKHR *i
         drain(d, queue, frames);
         before = now_ns();
         add(&d->gpu_wait, before - t);
-        until = lowlat_next(&d->pace, before, fps);
+        until = lowlat_next(&d->pace, before, fps, follow);
     } else {
         d->pace.fps = 0;
     }
@@ -238,7 +244,7 @@ static VkResult VKAPI_CALL QueuePresent(VkQueue queue, const VkPresentInfoKHR *i
     pthread_mutex_lock(&d->lock);
     int64_t out = now_ns();
     if (until) add(&d->slept, out - before);
-    report(d, out, fps, frames);
+    report(d, out, fps, frames, follow);
     pthread_mutex_unlock(&d->lock);
     return r;
 }
@@ -274,6 +280,7 @@ static void note_shown(struct dev *d, uint64_t id) {
     pthread_mutex_lock(&d->lock);
     if (id && d->ids[id % IDS].id == id) {
         add(&d->shown, now - d->ids[id % IDS].at);
+        lowlat_shown(&d->pace, now, now - d->ids[id % IDS].at);
         d->ids[id % IDS].id = 0;
     }
     pthread_mutex_unlock(&d->lock);

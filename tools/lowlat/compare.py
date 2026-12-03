@@ -34,9 +34,9 @@ def set_gamescope(fps):
         raise Ended(f"could not set gamescope's limit to {fps}")
 
 
-def set_layer(fps, frames=1):
+def set_layer(fps, follow=0):
     with open(f"{DIR}/control.new", "w") as f:
-        f.write(f"fps={fps} frames={frames}\n")
+        f.write(f"fps={fps} frames=1 follow={follow}\n")
     os.rename(f"{DIR}/control.new", f"{DIR}/control")
 
 
@@ -73,8 +73,8 @@ def main():
     phases = []
     try:
         for _ in range(a.rounds):
-            for name, scope, layer, frames in (("gamescope", a.fps, 0, 1), ("layer", 0, a.fps, 1), ("layer strict", 0, a.fps, 0)):
-                set_layer(layer, frames)
+            for name, scope, layer, follow in (("gamescope", a.fps, 0, 0), ("timer", 0, a.fps, 0), ("follow", 0, a.fps, 1)):
+                set_layer(layer, follow)
                 set_gamescope(scope)
                 start = time.monotonic()
                 time.sleep(a.seconds)
@@ -90,7 +90,7 @@ def main():
             print(f"gamescope's limit was not put back to {before}: {e}")
     path = max(glob.glob(f"{DIR}/stats-*"), key=os.path.getsize)
     print(f"{path}, cap {a.fps}, gamescope's limit was {before}")
-    for name in ("gamescope", "layer", "layer strict"):
+    for name in ("gamescope", "timer", "follow"):
         got = [r for n, s, e in phases if n == name for r in rows(path, s, e)]
         if not got:
             print(name, "no frames")
@@ -100,7 +100,8 @@ def main():
             return f"{sum(v) / len(v):.2f}" if v else "none"
         print(f"{name:13} seconds={len(got)} fps={mean('fps')} worst_interval={max(r['interval_max'] for r in got):.1f} "
               f"typical_worst={sorted(r['interval_max'] for r in got)[len(got) // 2]:.1f} acquire={mean('acquire')} "
-              f"gpu_wait={mean('gpu_wait')} slept={mean('slept')} present_to_shown={mean('present_to_shown')}")
+              f"gpu_wait={mean('gpu_wait')} slept={mean('slept')} present_to_shown={mean('present_to_shown')} "
+              f"lowest={min(shown):.1f} highest={max(shown):.1f}" if (shown := [r['present_to_shown'] for r in got if r['present_to_shown'] >= 0]) else f"{name} no shown times")
 
 
 if __name__ == "__main__":
