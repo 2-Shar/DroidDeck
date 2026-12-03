@@ -714,14 +714,8 @@ internal fun SheetChips(
         val equal = !width.isSpecified && maxWidth / labels.size.coerceAtLeast(1) >= 96.dp
         val least = if (width.isSpecified) maxOf(width, 64.dp) else 64.dp
         val scroll = rememberScrollState()
-        val fade = with(LocalDensity.current) { 28.dp.roundToPx() }
-        LaunchedEffect(scroll.viewportSize) {
-            val chip = bounds[selected] ?: return@LaunchedEffect
-            val start = chip.left.toInt() - fade
-            val end = chip.right.toInt() + fade
-            if (end > scroll.value + scroll.viewportSize) scroll.scrollTo(end - scroll.viewportSize)
-            else if (start < scroll.value) scroll.scrollTo(start)
-        }
+        var ringAt by remember { mutableStateOf<Int?>(null) }
+        if (!equal) KeepChipRoom(scroll, labels.indices.toList(), selected, ringAt, bounds)
         Box(if (equal) Modifier.fillMaxWidth() else Modifier.edgeFade(scroll).horizontalScroll(scroll).padding(3.dp)) {
             Row(
                 horizontalArrangement = Arrangement.spacedBy(ChipGap),
@@ -733,7 +727,10 @@ internal fun SheetChips(
                     val m = (if (equal) Modifier.weight(1f) else Modifier.widthIn(min = least))
                         .onGloballyPositioned { bounds[i] = it.boundsInParent() }
                         .focusRequester(chips[i])
-                    SheetChip(label, i == selected, m.onFocusChanged { if (it.isFocused && i != selected) onPick(i) }) { onPick(i) }
+                    SheetChip(label, i == selected, m.onFocusChanged {
+                        if (it.isFocused) ringAt = i else if (ringAt == i) ringAt = null
+                        if (it.isFocused && i != selected) onPick(i)
+                    }) { onPick(i) }
                 }
             }
             ChipGlide(selected, bounds[selected], tint)

@@ -48,8 +48,6 @@ import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.layout.boundsInParent
-import androidx.compose.foundation.relocation.bringIntoViewRequester
-import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
@@ -925,6 +923,7 @@ private fun LibraryFilters(sources: List<String>, source: String, onSource: (Str
     val inputMode = LocalInputModeManager.current.inputMode
     val fillShown = inputMode != InputMode.Keyboard
     val scroll = rememberScrollState()
+    if (highlighted in keys) KeepChipRoom(scroll, keys, highlighted, focused, bounds)
     StoreTheme(Store.byId(highlighted)) {
         val tint = androidx.compose.animation.animateColorAsState(sourceDot(highlighted) ?: LocalPalette.current.signal, Motion.tw(160), label = "libChipTint")
         Row(
@@ -945,11 +944,9 @@ private fun LibraryFilters(sources: List<String>, source: String, onSource: (Str
                             else -> store?.shortLabel ?: sourceLabel(id)
                         }
                         androidx.compose.runtime.key(id) {
-                            val reveal = remember { BringIntoViewRequester() }
-                            LaunchedEffect(source, scroll.viewportSize) { if (source == id) reveal.bringIntoView() }
                             StoreChip(
                                 label = label, on = source == id, under = fillShown && highlighted == id, key = id, mark = dot ?: pal.signal,
-                                modifier = Modifier.bringIntoViewRequester(reveal).testTag("library-source-$id")
+                                modifier = Modifier.testTag("library-source-$id")
                                     .onGloballyPositioned { bounds[id] = it.boundsInParent() },
                                 lead = {
                                     if (dot != null) Box(Modifier.size(9.dp).background(dot, CircleShape))

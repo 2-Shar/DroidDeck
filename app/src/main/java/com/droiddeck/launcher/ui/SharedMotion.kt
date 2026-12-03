@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.abs
@@ -209,6 +210,35 @@ internal fun FlightDot(f: Flight, origin: Offset, onDone: () -> Unit) {
                 drawOval(color, Offset(pos.x - w / 2, pos.y - h / 2), Size(w, h))
             }
         }
+    }
+}
+
+internal fun roomyScroll(viewport: Int, max: Int, value: Int, before: Rect?, chip: Rect, after: Rect?): Int {
+    val to = when {
+        before == null -> 0f
+        after == null -> max.toFloat()
+        after.right - before.left > viewport -> chip.center.x - viewport / 2f
+        before.left < value -> before.left
+        after.right > value + viewport -> after.right - viewport
+        else -> value.toFloat()
+    }
+    return to.toInt().coerceIn(0, max)
+}
+
+@Composable
+internal fun <K> KeepChipRoom(scroll: androidx.compose.foundation.ScrollState, keys: List<K>, target: K, ringAt: K?, bounds: Map<K, Rect>) {
+    val keysNow = rememberUpdatedState(keys)
+    LaunchedEffect(target, ringAt, scroll.viewportSize) {
+        if (scroll.viewportSize == 0) return@LaunchedEffect
+        androidx.compose.runtime.snapshotFlow { bounds[target] }.first { it != null }
+        // Compose scrolls a chip that takes the focus only just into view; this scroll starts after that one and replaces it.
+        androidx.compose.runtime.withFrameNanos { }
+        val at = keysNow.value.indexOf(target)
+        val chip = bounds[target] ?: return@LaunchedEffect
+        if (at < 0) return@LaunchedEffect
+        val before = keysNow.value.getOrNull(at - 1)?.let { bounds[it] }
+        val after = keysNow.value.getOrNull(at + 1)?.let { bounds[it] }
+        scroll.animateScrollTo(roomyScroll(scroll.viewportSize, scroll.maxValue, scroll.value, before, chip, after), Motion.tw(220))
     }
 }
 

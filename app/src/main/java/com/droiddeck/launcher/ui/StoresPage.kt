@@ -54,8 +54,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.selection.selectable
@@ -468,6 +466,7 @@ private fun StoreChips(
     )
     val gap = 8.dp
     val tabScroll = rememberScrollState()
+    if (highlighted in keys) KeepChipRoom(tabScroll, keys, highlighted, focused, bounds)
     Box(Modifier.fillMaxWidth()) {
         Row(horizontalArrangement = Arrangement.spacedBy(gap), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             val hints = bumpers && keys.size > 1
@@ -479,11 +478,9 @@ private fun StoreChips(
                         if (tab.shown) {
                             val signedIn = StoresState.isSignedIn(store) && StoresState.expired[store] != true
                             key(store) {
-                                val reveal = remember { BringIntoViewRequester() }
-                                LaunchedEffect(selected, tabScroll.viewportSize) { if (selected == store.id) reveal.bringIntoView() }
                                 StoreChip(
                                     label = store.shortLabel, on = selected == store.id, under = fillShown && highlighted == store.id, key = store.id, mark = sourceColours(store.id).dot,
-                                    modifier = Modifier.bringIntoViewRequester(reveal).onGloballyPositioned { bounds[store.id] = it.boundsInParent() },
+                                    modifier = Modifier.onGloballyPositioned { bounds[store.id] = it.boundsInParent() },
                                     lead = { StoreDot(store, signedIn) },
                                     description = store.label + if (signedIn || !StoresState.accountsLoaded) "" else " " + stringResource(R.string.stores_chip_signed_out),
                                     onFocused = onFocusChip,
