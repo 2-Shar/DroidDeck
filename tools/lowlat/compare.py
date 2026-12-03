@@ -1,0 +1,87 @@
+#!/usr/bin/env python3
+"""Alternates gamescope's frame limiter and the low latency layer in a running game and compares the layer's numbers."""
+import argparse, glob, json, os, re, subprocess, sys, time
+
+DIR = "/tmp/droiddeck-lowlat"
+ATOM = "GAMESCOPE_FPS_LIMIT"
+
+
+def guest(command):
+    out = subprocess.run(["droiddeckctl", "guest", "--", "sh", "-c", command], capture_output=True, text=True, timeout=30).stdout
+    return json.loads(out[out.index("{"):])["stdout"]["text"]
+
+
+def gamescope_limit():
+    m = re.search(r"= (\d+)", guest(f"DISPLAY=:0 xprop -root {ATOM}"))
+    return int(m.group(1)) if m else 0
+
+
+def set_gamescope(fps):
+    guest(f"DISPLAY=:0 xprop -root -f {ATOM} 32c -set {ATOM} {fps}")
+    if gamescope_limit() != fps:
+        sys.exit(f"could not set gamescope's limit to {fps}")
+
+
+def set_layer(fps, frames=1):
+    with open(f"{DIR}/control.new", "w") as f:
+        f.write(f"fps={fps} frames={frames}\n")
+    os.rename(f"{DIR}/control.new", f"{DIR}/control")
+
+
+def rows(path, start, end):
+    for line in open(path):
+        row = {k: float(v) for k, v in re.findall(r"(\w+)=(-?[\d.]+)", line)}
+        if start <= row.get("t", 0) <= end:
+            yield row
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--fps", type=int, default=60)
+    ap.add_argument("--seconds", type=int, default=30)
+    ap.add_argument("--rounds", type=int, default=3)
+    ap.add_argument("--settle", type=int, default=90, help="seconds from the game's first frame to the first phase")
+    ap.add_argument("--wait", type=int, default=2400)
+    a = ap.parse_args()
+    os.makedirs(DIR, exist_ok=True)
+    for old in glob.glob(f"{DIR}/stats-*"):
+        os.remove(old)
+    set_layer(0)
+    give_up = time.monotonic() + a.wait
+    while not glob.glob(f"{DIR}/stats-*"):
+        if time.monotonic() > give_up:
+            sys.exit("no game loaded the layer")
+        time.sleep(2)
+    print("layer loaded", flush=True)
+    time.sleep(a.settle)
+    before = gamescope_limit()
+    phases = []
+    try:
+        for _ in range(a.rounds):
+            for name, scope, layer, frames in (("gamescope", a.fps, 0, 1), ("layer", 0, a.fps, 1), ("layer strict", 0, a.fps, 0)):
+                set_layer(layer, frames)
+                set_gamescope(scope)
+                start = time.monotonic()
+                time.sleep(a.seconds)
+                phases.append((name, start + 4, time.monotonic()))
+                print(name, "done", flush=True)
+    finally:
+        set_layer(0)
+        set_gamescope(before)
+    path = max(glob.glob(f"{DIR}/stats-*"), key=os.path.getsize)
+    print(f"{path}, cap {a.fps}, gamescope's limit was {before}")
+    for name in ("gamescope", "layer", "layer strict"):
+        got = [r for n, s, e in phases if n == name for r in rows(path, s, e)]
+        if not got:
+            print(name, "no frames")
+            continue
+        def mean(k, ok=lambda v: v >= 0):
+            v = [r[k] for r in got if ok(r[k])]
+            return f"{sum(v) / len(v):.2f}" if v else "none"
+        print(f"{name:13} seconds={len(got)} fps={mean('fps')} worst_interval={max(r['interval_max'] for r in got):.1f} "
+              f"typical_worst={sorted(r['interval_max'] for r in got)[len(got) // 2]:.1f} acquire={mean('acquire')} "
+              f"gpu_wait={mean('gpu_wait')} slept={mean('slept')} present_to_shown={mean('present_to_shown')}")
+
+
+if __name__ == "__main__":
+    main()

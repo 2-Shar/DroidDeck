@@ -1,0 +1,17 @@
+{
+    "file_format_version": "1.2.0",
+    "layer": {
+        "name": "VK_LAYER_DROIDDECK_low_latency",
+        "type": "GLOBAL",
+        "library_path": "./libVkLayer_droiddeck_lowlat.so",
+        "api_version": "1.3.0",
+        "implementation_version": "1",
+        "description": "Frame limiter that sleeps before a frame starts; idle without its control folder",
+        "functions": {
+            "vkNegotiateLoaderLayerInterfaceVersion": "DroidDeckLowLat_NegotiateLoaderLayerInterfaceVersion"
+        },
+        "disable_environment": {
+            "DROIDDECK_LOWLAT_DISABLE": "1"
+        }
+    }
+}
