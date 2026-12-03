@@ -171,11 +171,11 @@ static void report(struct dev *d, int64_t now, int fps, int frames, int follow) 
     if (f) {
         fprintf(f, "t=%.1f cap=%d frames=%d fps=%.1f interval_max=%.2f gpu_wait=%.2f slept=%.2f acquire=%.2f "
                    "present_to_shown=%.2f shown_max=%.2f shown_n=%u "
-                   "follow=%d target=%.2f lowest=%.2f raised=%d rest=%d slipped=%d uneven=%.2f\n",
+                   "follow=%d target=%.2f lowest=%.2f raised=%d rest=%d slipped=%d uneven=%.2f floor=%d\n",
                 now / 1e9, fps, frames, d->interval.n * 1e9 / (double)(now - d->reported), d->interval.max / 1e6,
                 avg(&d->gpu_wait), avg(&d->slept), avg(&d->acquired), avg(&d->shown), d->shown.max / 1e6, d->shown.n,
                 follow, d->pace.target / 1e6, d->pace.lowest / 1e6, d->pace.raised, d->pace.rest, d->pace.slipped,
-                d->pace.uneven / 1e6);
+                d->pace.uneven / 1e6, d->pace.floor);
         fclose(f);
     }
     snprintf(path, sizeof(path), "%s/frames-%d", g_dir, (int)getpid());
