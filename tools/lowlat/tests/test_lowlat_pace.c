@@ -5,10 +5,11 @@
 #include <stdlib.h>
 
 struct out { double fps, mean, worst, late; };
-struct in { int fps; double hz, cpu, jitter, gpu, gpu_later; int fits; };
+struct in { int fps; double hz, cpu, jitter, gpu, gpu_later; int fits; double blips; };
 enum { COMPOSITOR = 7, IMAGES = 3, FRAMES = 14400 };
 
 // Frames are shown on the first refresh after the GPU and compositor are done, one per refresh, and reported when shown.
+// `blips` percent of frames appear half a refresh late without delaying the next one, as seen on a 120 Hz panel.
 // A present waits while IMAGES frames are still queued, as a swapchain makes it.
 static struct out run(struct in c, int follow) {
     static double at[FRAMES];
@@ -24,8 +25,10 @@ static struct out run(struct in c, int follow) {
         if (i >= IMAGES && present < at[i - IMAGES]) present = (int64_t)at[i - IMAGES];
         double ready = present + (gpu + COMPOSITOR) * 1e6, line = ceil(ready / refresh) * refresh, was = shown;
         if (line < shown + refresh * 0.5) line = shown + refresh;
-        at[i] = shown = line;
-        lat[i % 8] = shown - present;
+        shown = line;
+        double seen = shown + (rand() % 10000 < c.blips * 100 ? refresh / 2 : 0);
+        at[i] = seen;
+        lat[i % 8] = seen - present;
         for (; tail <= i && at[tail] <= present; tail++) lowlat_shown(&p, (int64_t)at[tail], (int64_t)lat[tail % 8]);
         if (i == FRAMES / 2) first = present;
         if (i > FRAMES / 2) {
@@ -46,7 +49,8 @@ int main(void) {
         {60, 60.0, 4, 1, 1, 1, 1}, {60, 60.15, 4, 1, 1, 1, 1}, {60, 59.9, 4, 1, 1, 1, 1}, {60, 119.8, 4, 1, 1, 1, 1},
         {60, 120.3, 4, 1, 1, 1, 1}, {40, 120, 4, 1, 1, 1, 1}, {30, 60.1, 8, 1, 3, 3, 1}, {60, 59.9, 4, 1, 1, 8, 1},
         {60, 59.9, 4, 1, 8, 1, 1}, {60, 60.1, 4, 1, 10, 10, 1}, {60, 59.9, 5, 4, 2, 2, 1}, {60, 59.9, 5, 8, 2, 2, 1},
-        {45, 120, 4, 1, 1, 1, 0}, {60, 90, 4, 1, 1, 1, 0}, {40, 60, 4, 1, 1, 1, 0}};
+        {45, 120, 4, 1, 1, 1, 0}, {60, 90, 4, 1, 1, 1, 0}, {40, 60, 4, 1, 1, 1, 0},
+        {60, 59.95, 4, 1, 1, 1, 1, 1.3}, {60, 60.1, 4, 3, 2, 2, 1, 1.3}, {60, 59.9, 4, 1, 1, 8, 1, 1.3}, {60, 59.95, 4, 3, 2, 2, 1, 4}};
     int fails = 0;
     for (unsigned i = 0; i < sizeof(cases) / sizeof(*cases); i++) {
         struct in c = cases[i];
@@ -55,8 +59,8 @@ int main(void) {
         int ok = fabs(f.fps / wanted - 1) < 0.012;
         ok &= c.fits ? f.mean < c.gpu_later + COMPOSITOR + 5 + c.jitter && f.late < 1 : f.mean < c.gpu_later + COMPOSITOR + 1e3 / c.hz && f.late < t.late + 1;
         fails += !ok;
-        printf("%s %d on %.2f Hz gpu %g>%g jitter %g | timer %.2f fps %.1f ms worst %.1f late %.2f%% | follow %.2f fps %.1f ms worst %.1f late %.2f%%\n",
-               ok ? "ok  " : "FAIL", c.fps, c.hz, c.gpu, c.gpu_later, c.jitter, t.fps, t.mean, t.worst, t.late, f.fps, f.mean, f.worst, f.late);
+        printf("%s %d on %.2f Hz gpu %g>%g jitter %g blips %g%% | timer %.2f fps %.1f ms worst %.1f late %.2f%% | follow %.2f fps %.1f ms worst %.1f late %.2f%%\n",
+               ok ? "ok  " : "FAIL", c.fps, c.hz, c.gpu, c.gpu_later, c.jitter, c.blips, t.fps, t.mean, t.worst, t.late, f.fps, f.mean, f.worst, f.late);
     }
     puts(fails ? "FAILED" : "PASSED");
     return fails != 0;

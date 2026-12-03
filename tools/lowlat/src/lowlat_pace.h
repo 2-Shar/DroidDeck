@@ -1,10 +1,13 @@
 #pragma once
 #include <stdint.h>
+#include <stdlib.h>
 
 #define LOWLAT_MS 1000000ll
 #define LOWLAT_LATE (4 * LOWLAT_MS)      // a frame shown this long after its time is late
 #define LOWLAT_STEP (LOWLAT_MS / 2)      // most a frame start moves
 #define LOWLAT_BUDGET (60 * LOWLAT_MS)   // delay it may add at once; refilled by 1% of each frame, so the cap stays within 1%
+#define LOWLAT_CONFIRM 5                 // frames looked at before a change counts as lasting
+#define LOWLAT_ABOVE (10 * LOWLAT_MS)    // most the target may be above the lowest latency reached
 #define LOWLAT_REST 600                  // frames on the timer alone when refreshes keep being missed
 
 struct lowlat_pace {
@@ -12,28 +15,45 @@ struct lowlat_pace {
     int64_t due;
     int64_t target;   // present-to-shown time to hold; 0 until the first missed refresh shows how low it can go
     int64_t latency;  // newest measured present-to-shown time not used yet
-    int64_t last, average, at, budget;
-    int misses, rest;
+    int64_t last, average, lowest, at, budget;
+    int64_t before;   // average latency when a frame came off its time
+    int suspect, side, held;
+    int misses, rest, raised;
 };
 
 static inline void lowlat_shown(struct lowlat_pace *p, int64_t at, int64_t latency) {
     if (!p->follow || p->rest) return;
     int64_t period = 1000000000ll / p->fps, gap = at - p->at;
     p->at = at;
-    // A late frame that waited longer missed a refresh; one that did not was late from the game.
-    if (p->last && gap > period + LOWLAT_LATE && gap < 3 * period && latency - p->last > LOWLAT_MS) {
-        p->target = p->target ? p->target + 2 * LOWLAT_MS : p->average + 5 * LOWLAT_MS / 2;
-        p->misses += 60;
-        if (p->misses > 480) {
-            p->rest = LOWLAT_REST;
-            p->misses = 0;
-            p->target = p->last = p->latency = p->average = 0;
-            return;
+    if (!p->suspect && p->last && gap < 3 * period && llabs(gap - period) > LOWLAT_LATE) {
+        p->suspect = LOWLAT_CONFIRM;
+        p->before = p->average;
+        p->side = gap > period ? 1 : -1;
+        p->held = 0;
+    }
+    if (p->suspect) {
+        // Only a change that lasts moved the frames to another refresh; a single late frame is followed by one on time.
+        if ((latency - p->before) * p->side > LOWLAT_LATE) p->held++;
+        if (--p->suspect == 0 && p->held >= LOWLAT_CONFIRM - 1) {
+            if (p->side > 0) {
+                p->target = p->target ? p->target + 2 * LOWLAT_MS : p->before + 5 * LOWLAT_MS / 2;
+                p->misses += 60;
+                p->raised++;
+            } else if (p->target > 2 * LOWLAT_MS) {
+                p->target -= 2 * LOWLAT_MS;
+            }
+            if (p->misses > 480) {
+                p->rest = LOWLAT_REST;
+                p->misses = 0;
+                p->target = p->last = p->latency = p->average = p->lowest = 0;
+                return;
+            }
         }
     }
-    // A frame shown a refresh early: the target is higher than this refresh rate can hold.
-    if (p->last && p->target > 2 * LOWLAT_MS && gap < period - LOWLAT_LATE && p->last - latency > LOWLAT_MS) p->target -= 2 * LOWLAT_MS;
     p->average = p->average ? p->average + (latency - p->average) / 8 : latency;
+    if (!p->lowest || p->average < p->lowest) p->lowest = p->average;
+    else p->lowest += LOWLAT_MS / 600;
+    if (p->target > p->lowest + LOWLAT_ABOVE) p->target = p->lowest + LOWLAT_ABOVE;
     p->last = p->latency = latency;
 }
 
