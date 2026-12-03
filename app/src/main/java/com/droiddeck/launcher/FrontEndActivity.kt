@@ -2194,10 +2194,10 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
     private var touchDragged = false
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        com.droiddeck.launcher.ui.PadHints.onTouch(event)
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 com.droiddeck.launcher.ui.ScreenTaps.count++
-                if (event.isFromSource(android.view.InputDevice.SOURCE_TOUCHSCREEN)) com.droiddeck.launcher.ui.PadHints.shown = false
                 touchDownX = event.rawX
                 touchDownY = event.rawY
                 touchDragged = false

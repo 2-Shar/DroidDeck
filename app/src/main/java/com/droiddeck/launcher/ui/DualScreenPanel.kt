@@ -333,6 +333,7 @@ class DualScreenActivity : ComponentActivity() {
     }
 
     override fun dispatchTouchEvent(event: android.view.MotionEvent): Boolean {
+        PadHints.onTouch(event)
         if (event.actionMasked == android.view.MotionEvent.ACTION_DOWN && topResumed && !DualScreenPanel.typingShown) {
             DualScreenPanel.returnFocus(this, fromPanel = true)
         }

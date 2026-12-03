@@ -118,12 +118,13 @@ internal fun BottomBar(
     Row(modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface), verticalAlignment = Alignment.CenterVertically) {
         PadHint("LT", vertical = false)
         BoxWithConstraints(Modifier.weight(1f)) {
+            val viewport = maxWidth
             val itemWidth = (maxWidth / keys.size).coerceIn(56.dp, 88.dp)
             val scroll = rememberScrollState()
             Box(Modifier.fillMaxWidth().edgeFade(scroll).horizontalScroll(scroll).onPlaced { content[0] = it }) {
                 if (shown in keys) ChipGlide(keys.indexOf(shown), bounds[shown], tint, GlideAxis.Horizontal, corner = 14.dp, fill = 0.14f, outline = 0f)
                 Row(Modifier.selectableGroup().padding(vertical = 4.dp), horizontalArrangement = Arrangement.Center) {
-                    NavigationItems(s, shown, compact = true, iconOnly = iconOnly, height = if (iconOnly) 48.dp else 56.dp, width = itemWidth, vertical = false,
+                    NavigationItems(s, shown, compact = true, iconOnly = iconOnly, height = if (iconOnly) 48.dp else 56.dp, width = itemWidth, vertical = false, viewport = viewport,
                         place = { key -> Modifier.onGloballyPositioned { item -> content[0]?.let { bounds[key] = it.localBoundingBoxOf(item) }; Hops.railBounds[key] = item.boundsInRoot() } },
                         onSelect = onSelect, onFocusSelect = onFocusSelect)
                 }
@@ -138,6 +139,10 @@ internal fun navigationKeys(s: FrontEndState) = NavTabs.bar(s)
 
 internal object PadHints {
     var shown by mutableStateOf(false)
+
+    fun onTouch(event: android.view.MotionEvent) {
+        if (event.actionMasked == android.view.MotionEvent.ACTION_DOWN && event.isFromSource(android.view.InputDevice.SOURCE_TOUCHSCREEN)) shown = false
+    }
 }
 
 @Composable
@@ -191,6 +196,7 @@ internal fun SideRail(
         PadHint("LT", vertical = true)
         val count = navigationKeys(s).size
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+        val viewport = maxHeight
         val fit = (maxHeight / count - 4.dp).coerceIn(44.dp, if (iconOnly) 48.dp else if (compact) 52.dp else 60.dp)
         val shown = Hops.railPreview ?: selected
         val keys = navigationKeys(s)
@@ -211,7 +217,7 @@ internal fun SideRail(
                     Hops.railBounds[key] = item.boundsInRoot()
                 }
             }
-            NavigationItems(s, shown, compact, iconOnly, fit, if (iconOnly) 52.dp else 80.dp, vertical = true, place, onSelect, onFocusSelect)
+            NavigationItems(s, shown, compact, iconOnly, fit, if (iconOnly) 52.dp else 80.dp, vertical = true, viewport = viewport, place, onSelect, onFocusSelect)
         }
         }
         }
@@ -265,7 +271,7 @@ internal fun railCount(s: FrontEndState, key: String): Int = when (key) {
 
 @Composable
 private fun NavigationItems(
-    s: FrontEndState, shown: String, compact: Boolean, iconOnly: Boolean, height: Dp, width: Dp, vertical: Boolean,
+    s: FrontEndState, shown: String, compact: Boolean, iconOnly: Boolean, height: Dp, width: Dp, vertical: Boolean, viewport: Dp,
     place: (String) -> Modifier, onSelect: (String) -> Unit, onFocusSelect: (String) -> Unit,
 ) {
     val setupNeedsAttention = setupNeedsAttention(s)
@@ -274,7 +280,7 @@ private fun NavigationItems(
         val (label, base) = railLabelIcon(key)
         val icon = if (key == NavTabs.MORE && MoreTabs.inside) Icons.AutoMirrored.Outlined.ArrowBack else base
         key(key) {
-            RailItem(stringResource(label), icon, key, shown == key, compact, iconOnly, height, width, vertical,
+            RailItem(stringResource(label), icon, key, shown == key, compact, iconOnly, height, width, vertical, viewport,
                 badge = railBadge(s, key, setupNeedsAttention),
                 count = railCount(s, key),
                 place = { k -> if (k == downloadsAt) place(k).onGloballyPositioned { StoresMotion.downloadsChip = it.boundsInRoot() } else place(k) },
@@ -286,7 +292,7 @@ private fun NavigationItems(
 @Composable
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 private fun RailItem(
-    label: String, icon: ImageVector, key: String, current: Boolean, compact: Boolean, iconOnly: Boolean, height: Dp, width: Dp, vertical: Boolean,
+    label: String, icon: ImageVector, key: String, current: Boolean, compact: Boolean, iconOnly: Boolean, height: Dp, width: Dp, vertical: Boolean, viewport: Dp,
     badge: Boolean = false,
     count: Int = 0,
     place: (String) -> Modifier = { Modifier },
@@ -317,9 +323,8 @@ private fun RailItem(
     val scale by animateFloatAsState(if (pressed) 0.95f else 1f, Motion.sp(0.5f, Spring.StiffnessMedium), label = "railScale")
     val bringIntoView = remember { BringIntoViewRequester() }
     val density = LocalDensity.current
-    LaunchedEffect(current, focused) {
+    LaunchedEffect(current, focused, viewport) {
         if (!current && !focused) return@LaunchedEffect
-        // One neighbour's length on each side keeps the tab clear of the rail's edge fade.
         with(density) {
             val w = width.toPx()
             val h = height.toPx()
