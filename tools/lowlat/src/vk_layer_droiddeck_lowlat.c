@@ -8,6 +8,7 @@
 
 #include <errno.h>
 #include <pthread.h>
+#include <stdatomic.h>
 #include <sched.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -22,6 +23,7 @@
 #define RING 8
 #define IDS 64
 #define TRACE 16384
+#define RECORDED 4096
 #define CONTROL_CHECK_NS 250000000ll
 #define REPORT_NS 1000000000ll
 #define GPU_TIMEOUT_NS 200000000ull
@@ -66,8 +68,11 @@ struct dev {
     uint64_t frame;
     struct lowlat_pace pace;
     int64_t last_present, reported;
-    struct sum interval, gpu_wait, slept, acquired, shown;
-    struct { uint64_t id; int64_t at; } ids[IDS];
+    struct sum interval, gpu_wait, slept, acquired, shown, first_shown, last_shown;
+    struct { uint64_t id; int64_t at, first, last; } ids[IDS];
+    int64_t first, last;  // when the first and last command buffers submitted since the last present were recorded
+    PFN_vkEndCommandBuffer end;
+    PFN_vkQueueSubmit2 submit2, submit2_khr;
     char trace[TRACE];
     size_t traced;
 };
@@ -76,6 +81,11 @@ static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
 static struct inst *g_insts;
 static struct dev *g_devs;
 static char g_dir[512];
+
+// When each command buffer was recorded. The game can be frames ahead of the thread that submits and presents them.
+static struct { _Atomic(void *) cb; _Atomic int64_t at; } g_recorded[RECORDED];
+
+static size_t recorded_slot(const void *cb) { return ((uintptr_t)cb >> 4) * 2654435761u % RECORDED; }
 
 static pthread_mutex_t g_control_lock = PTHREAD_MUTEX_INITIALIZER;
 static int64_t g_checked;
@@ -171,11 +181,12 @@ static void report(struct dev *d, int64_t now, int fps, int frames, int follow) 
     if (f) {
         fprintf(f, "t=%.1f cap=%d frames=%d fps=%.1f interval_max=%.2f gpu_wait=%.2f slept=%.2f acquire=%.2f "
                    "present_to_shown=%.2f shown_max=%.2f shown_n=%u "
-                   "follow=%d target=%.2f lowest=%.2f raised=%d rest=%d slipped=%d uneven=%.2f floor=%d\n",
+                   "follow=%d target=%.2f lowest=%.2f raised=%d rest=%d slipped=%d uneven=%.2f floor=%d first_to_shown=%.2f last_to_shown=%.2f\n",
                 now / 1e9, fps, frames, d->interval.n * 1e9 / (double)(now - d->reported), d->interval.max / 1e6,
                 avg(&d->gpu_wait), avg(&d->slept), avg(&d->acquired), avg(&d->shown), d->shown.max / 1e6, d->shown.n,
                 follow, d->pace.target / 1e6, d->pace.lowest / 1e6, d->pace.raised, d->pace.rest, d->pace.slipped,
-                d->pace.uneven / 1e6, d->pace.floor);
+                d->pace.uneven / 1e6, d->pace.floor,
+                avg(&d->first_shown), avg(&d->last_shown));
         fclose(f);
     }
     snprintf(path, sizeof(path), "%s/frames-%d", g_dir, (int)getpid());
@@ -190,6 +201,8 @@ static void report(struct dev *d, int64_t now, int fps, int frames, int follow) 
     memset(&d->slept, 0, sizeof(d->slept));
     memset(&d->acquired, 0, sizeof(d->acquired));
     memset(&d->shown, 0, sizeof(d->shown));
+    memset(&d->first_shown, 0, sizeof(d->first_shown));
+    memset(&d->last_shown, 0, sizeof(d->last_shown));
 }
 
 // Waits until at most `frames` presented frames are unfinished on the GPU. Called with d->lock held.
@@ -214,6 +227,55 @@ static void drain(struct dev *d, VkQueue queue, int frames) {
         d->armed[old] = 0;
 }
 
+static VkResult VKAPI_CALL EndCommandBuffer(VkCommandBuffer cb) {
+    struct dev *d = dev_for(cb);
+    if (!d) return VK_ERROR_DEVICE_LOST;
+    size_t i = recorded_slot(cb);
+    atomic_store(&g_recorded[i].at, now_ns());
+    atomic_store(&g_recorded[i].cb, (void *)cb);
+    return d->end(cb);
+}
+
+// Called with d->lock held.
+static void note_submitted(struct dev *d, VkCommandBuffer cb) {
+    size_t i = recorded_slot(cb);
+    if (atomic_load(&g_recorded[i].cb) != (void *)cb) return;
+    int64_t at = atomic_load(&g_recorded[i].at);
+    if (!d->first || at < d->first) d->first = at;
+    if (at > d->last) d->last = at;
+}
+
+static VkResult VKAPI_CALL QueueSubmit(VkQueue queue, uint32_t count, const VkSubmitInfo *infos, VkFence fence) {
+    struct dev *d = dev_for(queue);
+    if (!d) return VK_ERROR_DEVICE_LOST;
+    pthread_mutex_lock(&d->lock);
+    for (uint32_t i = 0; i < count; i++)
+        for (uint32_t j = 0; j < infos[i].commandBufferCount; j++) note_submitted(d, infos[i].pCommandBuffers[j]);
+    pthread_mutex_unlock(&d->lock);
+    return d->submit(queue, count, infos, fence);
+}
+
+static void note_submitted2(struct dev *d, uint32_t count, const VkSubmitInfo2 *infos) {
+    pthread_mutex_lock(&d->lock);
+    for (uint32_t i = 0; i < count; i++)
+        for (uint32_t j = 0; j < infos[i].commandBufferInfoCount; j++) note_submitted(d, infos[i].pCommandBufferInfos[j].commandBuffer);
+    pthread_mutex_unlock(&d->lock);
+}
+
+static VkResult VKAPI_CALL QueueSubmit2(VkQueue queue, uint32_t count, const VkSubmitInfo2 *infos, VkFence fence) {
+    struct dev *d = dev_for(queue);
+    if (!d) return VK_ERROR_DEVICE_LOST;
+    note_submitted2(d, count, infos);
+    return d->submit2(queue, count, infos, fence);
+}
+
+static VkResult VKAPI_CALL QueueSubmit2KHR(VkQueue queue, uint32_t count, const VkSubmitInfo2 *infos, VkFence fence) {
+    struct dev *d = dev_for(queue);
+    if (!d) return VK_ERROR_DEVICE_LOST;
+    note_submitted2(d, count, infos);
+    return d->submit2_khr(queue, count, infos, fence);
+}
+
 static VkResult VKAPI_CALL QueuePresent(VkQueue queue, const VkPresentInfoKHR *info) {
     struct dev *d = dev_for(queue);
     if (!d) return VK_ERROR_DEVICE_LOST;
@@ -228,8 +290,11 @@ static VkResult VKAPI_CALL QueuePresent(VkQueue queue, const VkPresentInfoKHR *i
         if (p->count && p->ids && p->ids[0]) {
             d->ids[p->ids[0] % IDS].id = p->ids[0];
             d->ids[p->ids[0] % IDS].at = in;
+            d->ids[p->ids[0] % IDS].first = d->first;
+            d->ids[p->ids[0] % IDS].last = d->last;
         }
     }
+    d->first = d->last = 0;
     pthread_mutex_unlock(&d->lock);
 
     VkResult r = d->present(queue, info);
@@ -290,6 +355,10 @@ static void note_shown(struct dev *d, uint64_t id) {
     pthread_mutex_lock(&d->lock);
     if (id && d->ids[id % IDS].id == id) {
         add(&d->shown, now - d->ids[id % IDS].at);
+        if (d->ids[id % IDS].first) {
+            add(&d->first_shown, now - d->ids[id % IDS].first);
+            add(&d->last_shown, now - d->ids[id % IDS].last);
+        }
         lowlat_shown(&d->pace, now, now - d->ids[id % IDS].at);
         int n = snprintf(d->trace + d->traced, TRACE - d->traced, "%lld %lld %lld %lld %d %d\n", (long long)id,
                          (long long)(d->ids[id % IDS].at / 1000), (long long)(now / 1000), (long long)(d->pace.target / 1000),
@@ -379,6 +448,9 @@ static VkResult VKAPI_CALL CreateDevice(VkPhysicalDevice pd, const VkDeviceCreat
     LOAD(destroy_fence, "vkDestroyFence");
     LOAD(reset_fences, "vkResetFences");
     LOAD(wait_fences, "vkWaitForFences");
+    LOAD(end, "vkEndCommandBuffer");
+    LOAD(submit2, "vkQueueSubmit2");
+    LOAD(submit2_khr, "vkQueueSubmit2KHR");
     LOAD(acquire, "vkAcquireNextImageKHR");
     LOAD(acquire2, "vkAcquireNextImage2KHR");
     LOAD(wait_present, "vkWaitForPresentKHR");
@@ -416,6 +488,10 @@ EXPORT VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL DroidDeckLowLat_GetDeviceProcAdd
     struct dev *d = dev_for(device);
     if (!d) return NULL;
     if (!strcmp(name, "vkQueuePresentKHR") && d->present) return (PFN_vkVoidFunction)QueuePresent;
+    if (!strcmp(name, "vkEndCommandBuffer") && d->end) return (PFN_vkVoidFunction)EndCommandBuffer;
+    if (!strcmp(name, "vkQueueSubmit") && d->submit) return (PFN_vkVoidFunction)QueueSubmit;
+    if (!strcmp(name, "vkQueueSubmit2") && d->submit2) return (PFN_vkVoidFunction)QueueSubmit2;
+    if (!strcmp(name, "vkQueueSubmit2KHR") && d->submit2_khr) return (PFN_vkVoidFunction)QueueSubmit2KHR;
     if (!strcmp(name, "vkAcquireNextImageKHR") && d->acquire) return (PFN_vkVoidFunction)AcquireNextImage;
     if (!strcmp(name, "vkAcquireNextImage2KHR") && d->acquire2) return (PFN_vkVoidFunction)AcquireNextImage2;
     if (!strcmp(name, "vkWaitForPresentKHR") && d->wait_present) return (PFN_vkVoidFunction)WaitForPresent;

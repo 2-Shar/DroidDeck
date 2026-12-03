@@ -45,6 +45,9 @@ static VkResult VKAPI_CALL present(VkQueue q, const VkPresentInfoKHR *i) {
     if (gpu_free - t > worst_lag) worst_lag = gpu_free - t;
     return VK_SUCCESS;
 }
+static VkResult VKAPI_CALL end_cb(VkCommandBuffer c) { return VK_SUCCESS; }
+static VkResult VKAPI_CALL submit2(VkQueue q, uint32_t n, const VkSubmitInfo2 *i, VkFence f) { return VK_SUCCESS; }
+static VkResult VKAPI_CALL wait_present(VkDevice d, VkSwapchainKHR s, uint64_t id, uint64_t t) { usleep(5000); return VK_SUCCESS; }
 static VkResult VKAPI_CALL create_device(VkPhysicalDevice p, const VkDeviceCreateInfo *c, const VkAllocationCallbacks *a, VkDevice *d) { *d = (VkDevice)&obj; return VK_SUCCESS; }
 static VkResult VKAPI_CALL create_instance(const VkInstanceCreateInfo *c, const VkAllocationCallbacks *a, VkInstance *i) { *i = (VkInstance)&obj; return VK_SUCCESS; }
 static void VKAPI_CALL destroy_device(VkDevice d, const VkAllocationCallbacks *a) {}
@@ -53,6 +56,7 @@ static PFN_vkVoidFunction VKAPI_CALL gdpa(VkDevice d, const char *n) {
 #define F(s, f) if (!strcmp(n, s)) return (PFN_vkVoidFunction)f
     F("vkCreateFence", create_fence); F("vkDestroyFence", destroy_fence); F("vkResetFences", reset_fences);
     F("vkWaitForFences", wait_fences); F("vkQueueSubmit", submit); F("vkQueuePresentKHR", present); F("vkDestroyDevice", destroy_device);
+    F("vkEndCommandBuffer", end_cb); F("vkQueueSubmit2", submit2); F("vkWaitForPresentKHR", wait_present);
     return NULL;
 }
 static PFN_vkVoidFunction VKAPI_CALL gipa(VkInstance i, const char *n) {
@@ -125,6 +129,36 @@ int main(int argc, char **argv) {
     int before = submits;
     run(20, 1000000);
     check("cap removed: our submits", submits - before, 0, 0);
+    // Two command buffers recorded 12 and 4 ms before they are submitted and presented; the frame is shown 5 ms later.
+    PFN_vkEndCommandBuffer ecb = (PFN_vkEndCommandBuffer)v.pfnGetDeviceProcAddr(dev, "vkEndCommandBuffer");
+    PFN_vkQueueSubmit2 qs2 = (PFN_vkQueueSubmit2)v.pfnGetDeviceProcAddr(dev, "vkQueueSubmit2");
+    PFN_vkWaitForPresentKHR wfp = (PFN_vkWaitForPresentKHR)v.pfnGetDeviceProcAddr(dev, "vkWaitForPresentKHR");
+    static struct { void *key; char pad[56]; } cbs[2] = {{table}, {table}};
+    for (uint64_t id = 1; id <= 130; id++) {
+        ecb((VkCommandBuffer)&cbs[0]);
+        usleep(8000);
+        ecb((VkCommandBuffer)&cbs[1]);
+        usleep(4000);
+        VkCommandBufferSubmitInfo ci[2] = {{.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO, .commandBuffer = (VkCommandBuffer)&cbs[0]},
+                                           {.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO, .commandBuffer = (VkCommandBuffer)&cbs[1]}};
+        VkSubmitInfo2 si = {.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO_2, .commandBufferInfoCount = 2, .pCommandBufferInfos = ci};
+        qs2((VkQueue)&obj, 1, &si, VK_NULL_HANDLE);
+        VkPresentIdKHR pid = {.sType = VK_STRUCTURE_TYPE_PRESENT_ID_KHR, .swapchainCount = 1, .pPresentIds = &id};
+        VkPresentInfoKHR pi = {.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR, .pNext = &pid};
+        qp((VkQueue)&obj, &pi);
+        wfp(dev, VK_NULL_HANDLE, id, 0);
+    }
+    char path[500], line[700];
+    double first = -1, last = -1, shown = -1;
+    snprintf(path, sizeof(path), "%s/stats-%d", dir, (int)getpid());
+    for (FILE *f = fopen(path, "r"); f && fgets(line, sizeof(line), f);) {
+        sscanf(strstr(line, "first_to_shown="), "first_to_shown=%lf last_to_shown=%lf", &first, &last);
+        sscanf(strstr(line, "present_to_shown="), "present_to_shown=%lf", &shown);
+    }
+    check("present to shown, ms", shown, 5, 6.5);
+    check("last recorded to shown, ms", last, 9, 11);
+    check("first recorded to shown, ms", first, 17, 20);
+
     ((PFN_vkDestroyDevice)v.pfnGetDeviceProcAddr(dev, "vkDestroyDevice"))(dev, NULL);
     check("fences left", made - freed, 0, 0);
     check("fence misuse", misuse, 0, 0);
