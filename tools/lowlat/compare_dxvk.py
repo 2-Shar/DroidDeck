@@ -61,6 +61,7 @@ def main():
     ap.add_argument("--rounds", type=int, default=2)
     ap.add_argument("--settle", type=int, default=45)
     ap.add_argument("--wait", type=int, default=3000)
+    ap.add_argument("--second", action="store_true", help="only the launch with DXVK's settings")
     a = ap.parse_args()
     signal.signal(signal.SIGTERM, lambda *_: sys.exit("stopped"))
     confs = [os.path.join(f, "dxvk.conf") for f in a.folder]
@@ -71,9 +72,11 @@ def main():
     for old in glob.glob(f"{DIR}/stats-*") + glob.glob(f"{DIR}/frames-*"):
         os.remove(old)
     set_layer(0)
-    first = launched(set(), time.monotonic() + a.wait)
-    print("launch 1: without DXVK settings", flush=True)
-    run(first, (("gamescope", a.fps, 0), ("follow", 0, a.fps)), a)
+    known = set()
+    if not a.second:
+        known.add(launched(known, time.monotonic() + a.wait))
+        print("launch 1: without DXVK settings", flush=True)
+        run(next(iter(known)), (("gamescope", a.fps, 0), ("follow", 0, a.fps)), a)
     written = []
     try:
         for c in confs:
@@ -81,7 +84,7 @@ def main():
                 f.write(f"dxgi.maxFrameLatency = 1\ndxgi.maxFrameRate = {a.fps}\n")
             written.append(c)
         print("READY FOR LAUNCH 2", flush=True)
-        second = launched({first}, time.monotonic() + a.wait)
+        second = launched(known, time.monotonic() + a.wait)
         print("launch 2: with DXVK settings", flush=True)
         run(second, (("dxvk", 0, 0), ("dxvk + gamescope", a.fps, 0), ("dxvk + follow", 0, a.fps)), a)
     finally:
