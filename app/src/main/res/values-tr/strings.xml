@@ -4167,4 +4167,6 @@
     <string name="glasses_shortcut_group">Oyun içi kısayol</string>
     <string name="glasses_show_shortcut">Smart Glasses kısayolunu göster</string>
     <string name="glasses_show_shortcut_hint">Oyun üzerinde yüzen Smart Glasses düğmesini göster.</string>
+    <string name="settings_search_history">Arama geçmişi</string>
+    <string name="settings_search_history_clear">Arama geçmişini temizle</string>
 </resources>

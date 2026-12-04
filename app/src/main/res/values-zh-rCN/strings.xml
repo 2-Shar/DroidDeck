@@ -4135,4 +4135,6 @@
     <string name="glasses_shortcut_group">游戏内快捷方式</string>
     <string name="glasses_show_shortcut">显示 Smart Glasses 快捷方式</string>
     <string name="glasses_show_shortcut_hint">在游戏画面上显示悬浮的 Smart Glasses 按钮。</string>
+    <string name="settings_search_history">搜索历史</string>
+    <string name="settings_search_history_clear">清除搜索历史</string>
 </resources>
