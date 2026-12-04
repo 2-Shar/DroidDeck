@@ -4167,4 +4167,6 @@
     <string name="glasses_shortcut_group">गेम में शॉर्टकट</string>
     <string name="glasses_show_shortcut">Smart Glasses शॉर्टकट दिखाएँ</string>
     <string name="glasses_show_shortcut_hint">गेम के ऊपर तैरता हुआ Smart Glasses बटन दिखाएँ।</string>
+    <string name="settings_search_history">खोज इतिहास</string>
+    <string name="settings_search_history_clear">खोज इतिहास मिटाएं</string>
 </resources>

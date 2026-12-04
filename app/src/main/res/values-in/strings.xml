@@ -4137,4 +4137,6 @@
     <string name="glasses_shortcut_group">Pintasan dalam game</string>
     <string name="glasses_show_shortcut">Tampilkan pintasan Smart Glasses</string>
     <string name="glasses_show_shortcut_hint">Tampilkan tombol Smart Glasses mengambang di atas game.</string>
+    <string name="settings_search_history">Riwayat pencarian</string>
+    <string name="settings_search_history_clear">Hapus riwayat pencarian</string>
 </resources>

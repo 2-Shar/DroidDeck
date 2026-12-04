@@ -4214,4 +4214,6 @@
     <string name="glasses_shortcut_group">Atalho durante o jogo</string>
     <string name="glasses_show_shortcut">Mostrar atalho do Smart Glasses</string>
     <string name="glasses_show_shortcut_hint">Mostrar o botão flutuante do Smart Glasses sobre o jogo.</string>
+    <string name="settings_search_history">Histórico de pesquisa</string>
+    <string name="settings_search_history_clear">Limpar histórico de pesquisa</string>
 </resources>
