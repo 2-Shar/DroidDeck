@@ -112,7 +112,7 @@ internal fun Pane(
 ) {
     BoxWithConstraints(modifier = modifier) {
       // Outside fullscreen the cutout is covered in black.
-      val cutout = if (s.launcherFullscreen) paneCutout(besideRail = !s.dualScreen) else PaneCutout()
+      val cutout = if (s.launcherFullscreen) paneCutout(besideRail = false) else PaneCutout()
       val edgeShade = edgeShade(
           tall = maxHeight > maxWidth, fullscreen = s.launcherFullscreen,
           ltr = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Ltr,
@@ -190,7 +190,7 @@ internal fun Pane(
                 if (Hops.sinking == key) 1f else 0f, Motion.tw(260), label = "hopSink",
             )
             val shown: @Composable () -> Unit = {
-                Box(Modifier.fillMaxSize().graphicsLayer { val k = 1f - 0.05f * hopSink; scaleX = k; scaleY = k; alpha = 1f - 0.35f * hopSink }.clearOfCutout(cutout)) { drawn() }
+                Box(Modifier.fillMaxSize().graphicsLayer { val k = 1f - 0.05f * hopSink; scaleX = k; scaleY = k; alpha = 1f - 0.35f * hopSink }.clearOfCutout(cutout).padding(start = RailFrost.startRoom, bottom = RailFrost.bottomRoom)) { drawn() }
             }
             run {
                 DisposableEffect(key) { onDispose { if (key != livePage && key != targetNow) { pages.remove(key); origins.remove(key) } } }
