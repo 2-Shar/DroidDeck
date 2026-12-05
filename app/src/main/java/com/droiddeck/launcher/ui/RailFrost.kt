@@ -43,7 +43,7 @@ internal object RailFrost {
 internal fun Modifier.frostSource(): Modifier {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return this
     return onGloballyPositioned { RailFrost.pageAt = it.positionInRoot() }.drawWithContent {
-        val node = RailFrost.page as? RenderNode ?: RenderNode("railFrostPage").also { RailFrost.page = it }
+        val node = RailFrost.page as? RenderNode ?: RenderNode("railFrostPage").also { it.clipToBounds = false; RailFrost.page = it }
         node.setPosition(0, 0, size.width.toInt(), size.height.toInt())
         val outer = drawContext.canvas
         val recording = node.beginRecording()
