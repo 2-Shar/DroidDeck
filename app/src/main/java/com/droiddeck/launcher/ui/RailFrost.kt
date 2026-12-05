@@ -15,6 +15,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
@@ -126,19 +127,21 @@ internal fun Modifier.clearOfRail(use: RailRoomUse): Modifier = layout { measura
     }
 }
 
+private val RailShadow = 12.dp
+
 @Composable
 internal fun Modifier.railSkin(floating: Float): Modifier {
     val surface = MaterialTheme.colorScheme.surface
     val light = surface.luminance() > 0.5f
     val tint = surface.copy(alpha = (if (light) 0.6f else 0.5f) * floating)
     val solid = surface.copy(alpha = 1f - floating)
-    val rimBase = if (light) Color.Black.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.14f)
-    val rim = rimBase.copy(alpha = rimBase.alpha * floating)
+    val rim = glassRim(light, floating)
     val shape = androidx.compose.foundation.shape.RoundedCornerShape(percent = (50 * floating).roundToInt())
     val blurNode = androidx.compose.runtime.remember { arrayOfNulls<RenderNode>(1) }
     val at = androidx.compose.runtime.remember { arrayOf(Offset.Zero) }
     val blurs = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     return onGloballyPositioned { at[0] = it.positionInRoot() }
+        .then(if (floating > 0f) Modifier.shadow(RailShadow * floating, shape, clip = false) else Modifier)
         .clip(shape)
         .drawBehind {
             val page = RailFrost.page as? RenderNode
@@ -164,6 +167,7 @@ internal fun Modifier.railSkin(floating: Float): Modifier {
                     native.restore()
                 }
                 drawRect(tint)
+                drawGlassSheen(light, floating)
                 drawRect(solid)
             }
         }

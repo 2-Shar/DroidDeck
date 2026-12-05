@@ -173,21 +173,26 @@ internal class LauncherFrost(private val activity: Activity) {
 private val GlassRim = 1.dp
 private const val GLASS_SHEEN_REACH = 0.45f
 
+internal fun glassRim(light: Boolean, strength: Float = 1f): androidx.compose.ui.graphics.Brush {
+    fun white(dark: Float, bright: Float) = Color.White.copy(alpha = (if (light) bright else dark) * strength)
+    return androidx.compose.ui.graphics.Brush.verticalGradient(
+        0f to white(0.42f, 0.95f), 0.3f to white(0.1f, 0.45f), 0.8f to white(0.05f, 0.3f), 1f to white(0.16f, 0.6f),
+    )
+}
+
+internal fun androidx.compose.ui.graphics.drawscope.DrawScope.drawGlassSheen(light: Boolean, strength: Float = 1f) {
+    val sheen = Color.White.copy(alpha = (if (light) 0.22f else 0.08f) * strength)
+    drawRect(
+        androidx.compose.ui.graphics.Brush.verticalGradient(0f to sheen, 1f to Color.Transparent, endY = size.height * GLASS_SHEEN_REACH),
+        size = androidx.compose.ui.geometry.Size(size.width, size.height * GLASS_SHEEN_REACH),
+    )
+}
+
 @androidx.compose.runtime.Composable
 internal fun Modifier.restEdge(width: androidx.compose.ui.unit.Dp, color: Color, shape: androidx.compose.ui.graphics.Shape): Modifier {
     if (color.alpha <= 0f) return this
     val surface = androidx.compose.material3.MaterialTheme.colorScheme.surface
     if (surface.alpha >= 1f) return border(width, color, shape)
     val light = LocalPalette.current.background.luminance() > 0.5f
-    val top = Color.White.copy(alpha = if (light) 0.95f else 0.38f)
-    val side = Color.White.copy(alpha = if (light) 0.4f else 0.1f)
-    val bottom = Color.Black.copy(alpha = if (light) 0.14f else 0.3f)
-    val sheen = Color.White.copy(alpha = if (light) 0.22f else 0.09f)
-    val rim = androidx.compose.ui.graphics.Brush.verticalGradient(0f to top, 0.35f to side, 0.75f to side, 1f to bottom)
-    return drawBehind {
-        drawRect(
-            androidx.compose.ui.graphics.Brush.verticalGradient(0f to sheen, 1f to Color.Transparent, endY = size.height * GLASS_SHEEN_REACH),
-            size = androidx.compose.ui.geometry.Size(size.width, size.height * GLASS_SHEEN_REACH),
-        )
-    }.border(maxOf(width, GlassRim), rim, shape)
+    return drawBehind { drawGlassSheen(light) }.border(maxOf(width, GlassRim), glassRim(light), shape)
 }
