@@ -1,0 +1,92 @@
+package com.droiddeck.launcher.ui
+
+import android.graphics.RenderEffect
+import android.graphics.RenderNode
+import android.graphics.Shader
+import android.os.Build
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+
+internal object RailFrost {
+    val Margin = 10.dp
+    var startRoom by mutableStateOf(0.dp)
+    var bottomRoom by mutableStateOf(0.dp)
+    internal var page: Any? = null
+    internal var pageAt = Offset.Zero
+
+    fun room(start: Dp, bottom: Dp) {
+        if (start != startRoom) startRoom = start
+        if (bottom != bottomRoom) bottomRoom = bottom
+    }
+}
+
+internal fun Modifier.frostSource(): Modifier {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return this
+    return onGloballyPositioned { RailFrost.pageAt = it.positionInRoot() }.drawWithContent {
+        val node = RailFrost.page as? RenderNode ?: RenderNode("railFrostPage").also { RailFrost.page = it }
+        node.setPosition(0, 0, size.width.toInt(), size.height.toInt())
+        val outer = drawContext.canvas
+        val recording = node.beginRecording()
+        drawContext.canvas = androidx.compose.ui.graphics.Canvas(recording)
+        try { drawContent() } finally {
+            drawContext.canvas = outer
+            node.endRecording()
+        }
+        if (outer.nativeCanvas.isHardwareAccelerated) outer.nativeCanvas.drawRenderNode(node) else drawContent()
+    }
+}
+
+@Composable
+internal fun Modifier.frostedPill(): Modifier {
+    val surface = MaterialTheme.colorScheme.surface
+    val light = surface.luminance() > 0.5f
+    val tint = surface.copy(alpha = if (light) 0.6f else 0.5f)
+    val rim = if (light) Color.Black.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.14f)
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return clip(CircleShape).drawBehind { drawRect(surface) }.border(1.dp, rim, CircleShape)
+    val blurNode = androidx.compose.runtime.remember { arrayOfNulls<RenderNode>(1) }
+    val at = androidx.compose.runtime.remember { arrayOf(Offset.Zero) }
+    return onGloballyPositioned { at[0] = it.positionInRoot() }
+        .clip(CircleShape)
+        .drawBehind {
+            val page = RailFrost.page as? RenderNode
+            if (page != null) drawIntoCanvas { canvas ->
+                val native = canvas.nativeCanvas
+                if (!native.isHardwareAccelerated) return@drawIntoCanvas
+                val radius = 28.dp.toPx()
+                val pad = (radius * 2).toInt()
+                val node = blurNode[0] ?: RenderNode("railFrost").also {
+                    it.setRenderEffect(RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.CLAMP))
+                    blurNode[0] = it
+                }
+                node.setPosition(0, 0, size.width.toInt() + 2 * pad, size.height.toInt() + 2 * pad)
+                val recording = node.beginRecording()
+                recording.translate(RailFrost.pageAt.x - at[0].x + pad, RailFrost.pageAt.y - at[0].y + pad)
+                recording.drawRenderNode(page)
+                node.endRecording()
+                native.save()
+                native.translate(-pad.toFloat(), -pad.toFloat())
+                native.drawRenderNode(node)
+                native.restore()
+            }
+            drawRect(tint)
+        }
+        .border(1.dp, rim, CircleShape)
+}
