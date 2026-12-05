@@ -189,8 +189,11 @@ internal fun Pane(
             val hopSink by androidx.compose.animation.core.animateFloatAsState(
                 if (Hops.sinking == key) 1f else 0f, Motion.tw(260), label = "hopSink",
             )
+            val railRoom = remember { RailRoomUse() }
             val shown: @Composable () -> Unit = {
-                Box(Modifier.fillMaxSize().graphicsLayer { val k = 1f - 0.05f * hopSink; scaleX = k; scaleY = k; alpha = 1f - 0.35f * hopSink }.clearOfCutout(cutout).padding(start = RailFrost.startRoom, bottom = RailFrost.bottomRoom)) { drawn() }
+                Box(Modifier.fillMaxSize().graphicsLayer { val k = 1f - 0.05f * hopSink; scaleX = k; scaleY = k; alpha = 1f - 0.35f * hopSink }.clearOfCutout(cutout).clearOfRail(railRoom)) {
+                    CompositionLocalProvider(LocalRailRoom provides railRoom) { drawn() }
+                }
             }
             run {
                 DisposableEffect(key) { onDispose { if (key != livePage && key != targetNow) { pages.remove(key); origins.remove(key) } } }

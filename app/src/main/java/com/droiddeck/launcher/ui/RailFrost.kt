@@ -20,7 +20,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.unit.offset
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -51,6 +53,27 @@ internal fun Modifier.frostSource(): Modifier {
             node.endRecording()
         }
         if (outer.nativeCanvas.isHardwareAccelerated) outer.nativeCanvas.drawRenderNode(node) else drawContent()
+    }
+}
+
+internal class RailRoomUse { var taken by mutableStateOf(false) }
+
+internal val LocalRailRoom = androidx.compose.runtime.compositionLocalOf<RailRoomUse?> { null }
+
+@Composable
+internal fun railBottomRoom(): Dp {
+    val use = LocalRailRoom.current ?: return 0.dp
+    if (!use.taken) use.taken = true
+    androidx.compose.runtime.DisposableEffect(use) { onDispose { use.taken = false } }
+    return RailFrost.bottomRoom
+}
+
+internal fun Modifier.clearOfRail(use: RailRoomUse): Modifier = layout { measurable, constraints ->
+    val start = RailFrost.startRoom.roundToPx()
+    val bottom = if (use.taken) 0 else RailFrost.bottomRoom.roundToPx()
+    val page = measurable.measure(constraints.offset(-start, -bottom))
+    layout(constraints.maxWidth, constraints.maxHeight) {
+        page.place(if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Ltr) start else 0, 0)
     }
 }
 
