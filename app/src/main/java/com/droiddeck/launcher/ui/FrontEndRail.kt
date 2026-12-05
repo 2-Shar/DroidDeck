@@ -115,7 +115,7 @@ internal fun BottomBar(
     val barContext = LocalContext.current
     remember { RailLabels.load(barContext) }
     val iconOnly = !RailLabels.shown
-    Row(modifier.fillMaxWidth().then(if (FloatingTabs.on) Modifier.frostedPill().padding(horizontal = 16.dp) else Modifier.background(MaterialTheme.colorScheme.surface)), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.fillMaxWidth().railSkin(RailFrost.morph).padding(horizontal = 16.dp * RailFrost.morph), verticalAlignment = Alignment.CenterVertically) {
         PadHint("LT", vertical = false)
         BoxWithConstraints(Modifier.weight(1f)) {
             val viewport = maxWidth
@@ -214,7 +214,7 @@ internal fun SideRail(
     val iconOnly = isNarrowScreen() || !RailLabels.shown
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = modifier.width(if (iconOnly) 64.dp else 92.dp).then(if (FloatingTabs.on) Modifier.frostedPill().padding(vertical = if (compact) 22.dp else 24.dp) else Modifier.railGround(colors.surface).padding(vertical = if (compact) 8.dp else 12.dp)),
+        modifier = modifier.width(if (iconOnly) 64.dp else 92.dp).railGround(colors.surface.copy(alpha = 1f - RailFrost.morph)).railSkin(RailFrost.morph).padding(vertical = (if (compact) 8.dp else 12.dp) + 14.dp * RailFrost.morph),
     ) {
         PadHint("LT", vertical = true)
         val count = navigationKeys(s).size
