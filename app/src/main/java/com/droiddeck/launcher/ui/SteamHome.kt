@@ -164,7 +164,7 @@ internal fun SteamHome(s: FrontEndState, a: FrontEndActions, modifier: Modifier)
             }
         },
         onOpen = a.onSteamSettings, onPrimary = a.onPlay,
-        modifier = modifier.clipToPane(LocalPaneCutout.current),
+        modifier = modifier.clipToPane(LocalPaneCutout.current.plusRailStart()),
         start = if (narrow) 20.dp else 44.dp, bottom = 44.dp,
         onTextBounds = { words = it },
         background = {
