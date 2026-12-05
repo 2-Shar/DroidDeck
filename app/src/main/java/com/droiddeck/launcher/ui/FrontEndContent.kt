@@ -112,7 +112,7 @@ internal fun Pane(
 ) {
     BoxWithConstraints(modifier = modifier) {
       // Outside fullscreen the cutout is covered in black.
-      val cutout = if (s.launcherFullscreen) paneCutout(besideRail = false) else PaneCutout()
+      val cutout = if (s.launcherFullscreen) paneCutout(besideRail = !s.dualScreen && !FloatingTabs.on) else PaneCutout()
       val edgeShade = edgeShade(
           tall = maxHeight > maxWidth, fullscreen = s.launcherFullscreen,
           ltr = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Ltr,

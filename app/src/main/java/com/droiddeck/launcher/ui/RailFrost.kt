@@ -27,6 +27,20 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
+internal object FloatingTabs {
+    var on by mutableStateOf(false)
+        private set
+
+    fun load(context: android.content.Context) {
+        on = com.droiddeck.launcher.session.SessionPrefs.floatingTabs(context)
+    }
+
+    fun set(context: android.content.Context, value: Boolean) {
+        on = value
+        com.droiddeck.launcher.session.SessionPrefs.setFloatingTabs(context, value)
+    }
+}
+
 internal object RailFrost {
     val Margin = 10.dp
     var startRoom by mutableStateOf(0.dp)

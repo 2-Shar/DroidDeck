@@ -116,6 +116,13 @@ internal fun LauncherLayout(
     bottomNavigation: Boolean, divider: Color, modifier: Modifier = Modifier,
     navigation: @Composable () -> Unit, content: @Composable () -> Unit,
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    androidx.compose.runtime.remember { FloatingTabs.load(context) }
+    if (!FloatingTabs.on) {
+        androidx.compose.runtime.SideEffect { RailFrost.room(0.dp, 0.dp) }
+        DockedLayout(bottomNavigation, divider, modifier, navigation, content)
+        return
+    }
     Layout(modifier = modifier, content = {
         Box(Modifier.frostSource()) { content() }
         Box { navigation() }
@@ -137,6 +144,41 @@ internal fun LauncherLayout(
             pane.placeRelative(0, 0)
             if (bottomNavigation) nav.placeRelative((width - nav.width) / 2, height - nav.height - margin)
             else nav.placeRelative(margin, (height - nav.height) / 2)
+        }
+    }
+}
+
+@Composable
+private fun DockedLayout(
+    bottomNavigation: Boolean, divider: Color, modifier: Modifier,
+    navigation: @Composable () -> Unit, content: @Composable () -> Unit,
+) {
+    Layout(modifier = modifier, content = {
+        Box { content() }
+        Box(Modifier.background(divider))
+        Box { navigation() }
+    }) { children, constraints ->
+        val width = constraints.maxWidth
+        val height = constraints.maxHeight
+        val nav = children[2].measure(Constraints(
+            minWidth = if (bottomNavigation) width else 0, maxWidth = width,
+            minHeight = if (bottomNavigation) 0 else height, maxHeight = height,
+        ))
+        val line = if ((if (bottomNavigation) nav.height else nav.width) == 0) 0 else 1.dp.roundToPx()
+        val contentWidth = if (bottomNavigation) width else (width - nav.width - line).coerceAtLeast(0)
+        val contentHeight = if (bottomNavigation) (height - nav.height - line).coerceAtLeast(0) else height
+        val pane = children[0].measure(Constraints.fixed(contentWidth, contentHeight))
+        val edge = children[1].measure(Constraints.fixed(if (bottomNavigation) width else line, if (bottomNavigation) line else height))
+        layout(width, height) {
+            if (bottomNavigation) {
+                pane.placeRelative(0, 0)
+                edge.placeRelative(0, contentHeight)
+                nav.placeRelative(0, contentHeight + line)
+            } else {
+                nav.placeRelative(0, 0)
+                edge.placeRelative(nav.width, 0)
+                pane.placeRelative(nav.width + line, 0)
+            }
         }
     }
 }
