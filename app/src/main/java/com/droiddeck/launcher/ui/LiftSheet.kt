@@ -458,12 +458,12 @@ internal fun LiftHero(
 
         val foot = h
         val wallSink = { maxOf(sink.value, drop?.sink?.value ?: 0f) }
-        val cutout = LocalPaneCutout.current
+        val cutout = LocalPaneCutout.current.plusRailStart()
         val edgeShade = LocalEdgeShade.current
         Box(Modifier.fillMaxSize().underCutout(cutout).clipToBounds().drawWithContent { drawContent(); drawEdgeShade(edgeShade, colors.background) }.graphicsLayer { val k = 1f - 0.05f * wallSink(); scaleX = k; scaleY = k }) {
             CompositionLocalProvider(LocalPaneCutout provides PaneCutout()) { background() }
         }
-        scrim { sink.value }
+        CompositionLocalProvider(LocalPaneCutout provides cutout) { scrim { sink.value } }
         if (shown || open) Box(
             Modifier.fillMaxSize().underCutout(cutout)
                 .overhang().graphicsLayer { alpha = sink.value }.background(Color.Black.copy(alpha = 0.42f))
