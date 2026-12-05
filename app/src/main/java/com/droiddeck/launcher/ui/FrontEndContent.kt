@@ -288,7 +288,7 @@ private fun Content(
     if (selected == "steam") {
         Box(modifier) {
             SteamHome(s, a, Modifier.fillMaxSize())
-            SteamHomePreviewPill(Modifier.align(androidx.compose.ui.Alignment.BottomCenter).padding(bottom = 20.dp))
+            SteamHomePreviewPill(Modifier.align(androidx.compose.ui.Alignment.BottomCenter).padding(bottom = 20.dp + railBottomRoom()))
         }
         return
     }
@@ -306,7 +306,7 @@ private fun Content(
     if (selected == "games" || selected.startsWith("app:") || selected == "soundtracks" || selected.startsWith("sound:")) {
         Box(modifier) {
             LibraryPage(s, a, selected, onSelect, Modifier.fillMaxSize())
-            if (selected == "games") LibraryPreviewPill(Modifier.align(androidx.compose.ui.Alignment.BottomCenter).padding(bottom = 20.dp))
+            if (selected == "games") LibraryPreviewPill(Modifier.align(androidx.compose.ui.Alignment.BottomCenter).padding(bottom = 20.dp + railBottomRoom()))
             ManageStoresSheet()
         }
         return
@@ -330,7 +330,7 @@ private fun Content(
         AndroidAppsPage(s, a, modifier, onAndroidAppClick)
         return
     }
-    Column(modifier = modifier.verticalScroll(rememberScrollState()).padding(horizontal = padH, vertical = padV)) {
+    Column(modifier = modifier.verticalScroll(rememberScrollState()).padding(horizontal = padH).padding(top = padV, bottom = padV + railBottomRoom())) {
         when {
             selected.startsWith("user:") -> {
                 val app = UserAppsState.items.firstOrNull { "user:${it.key}" == selected }
