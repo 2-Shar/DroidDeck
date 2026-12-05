@@ -559,7 +559,7 @@ internal fun LiftHero(
                                     .focusProperties { enter = { if (leavingNow.value) FocusRequester.Cancel else FocusRequester.Default } }
                                     .focusGroup()
                                     .verticalScroll(rememberScrollState())
-                                    .padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
+                                    .padding(start = 16.dp, end = 16.dp, bottom = 24.dp + railBottomRoom()),
                             ) { rows(tabs[t].first) }
                         }
                     }
@@ -579,7 +579,7 @@ internal fun LiftHero(
             }
         }
 
-        Column(Modifier.align(Alignment.BottomStart).padding(start = start, bottom = bottom, end = 20.dp).onGloballyPositioned { onTextBounds(it.boundsInRoot()) }) {
+        Column(Modifier.align(Alignment.BottomStart).padding(start = start, bottom = bottom + railBottomRoom(), end = 20.dp).onGloballyPositioned { onTextBounds(it.boundsInRoot()) }) {
             Box(Modifier.graphicsLayer { alpha = 1f - wallSink() }) { words() }
             Spacer(Modifier.height(18.dp))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
