@@ -564,7 +564,7 @@ fun SettingsGroup(title: String, compact: Boolean = false, detail: String? = nul
         Box(modifier = Modifier.weight(1f).height(1.dp).background(pal.line))
         if (detail != null) Text(detail, fontSize = if (tight) 11.sp else 12.sp, fontWeight = FontWeight.SemiBold, color = colors.onSurfaceVariant)
     }
-    Column(modifier = Modifier.fillMaxWidth().clip(GroupShape).background(colors.surface).border(1.dp, pal.line, GroupShape)) { content() }
+    Column(modifier = Modifier.fillMaxWidth().clip(GroupShape).background(colors.surface).restEdge(1.dp, pal.line, GroupShape)) { content() }
     }
 }
 

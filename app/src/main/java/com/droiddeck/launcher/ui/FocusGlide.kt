@@ -142,7 +142,7 @@ internal fun Modifier.glideBorder(
 ): Modifier {
     val glide = LocalFocusGlide.current
     if (glide == null || !glide.accepts(LocalView.current)) {
-        return border(if (hot) hotWidth else restWidth, if (hot) hotColor else restColor, shape)
+        return if (hot) border(hotWidth, hotColor, shape) else restEdge(restWidth, restColor, shape)
     }
     val src = remember { GlideSource() }
     src.shape = shape
@@ -154,7 +154,7 @@ internal fun Modifier.glideBorder(
         if (hot) glide.claim(src)
         onDispose { glide.release(src) }
     }
-    val base = if (restColor.alpha > 0f) border(restWidth, restColor, shape) else this
+    val base = restEdge(restWidth, restColor, shape)
     return base.focusRequester(src.requester).onGloballyPositioned { src.coords = it; glide.moved(src) }
 }
 

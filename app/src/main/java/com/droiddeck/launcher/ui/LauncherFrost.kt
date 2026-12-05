@@ -11,7 +11,11 @@ import android.os.Build
 import android.os.PowerManager
 import android.view.View
 import android.view.WindowManager
+import androidx.compose.foundation.border
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -164,4 +168,26 @@ internal class LauncherFrost(private val activity: Activity) {
             blurBehindRadius = if (on) (FROST_BLUR_DP * activity.resources.displayMetrics.density).toInt() else 0
         }
     }
+}
+
+private val GlassRim = 1.dp
+private const val GLASS_SHEEN_REACH = 0.45f
+
+@androidx.compose.runtime.Composable
+internal fun Modifier.restEdge(width: androidx.compose.ui.unit.Dp, color: Color, shape: androidx.compose.ui.graphics.Shape): Modifier {
+    if (color.alpha <= 0f) return this
+    val surface = androidx.compose.material3.MaterialTheme.colorScheme.surface
+    if (surface.alpha >= 1f) return border(width, color, shape)
+    val light = LocalPalette.current.background.luminance() > 0.5f
+    val top = Color.White.copy(alpha = if (light) 0.95f else 0.38f)
+    val side = Color.White.copy(alpha = if (light) 0.4f else 0.1f)
+    val bottom = Color.Black.copy(alpha = if (light) 0.14f else 0.3f)
+    val sheen = Color.White.copy(alpha = if (light) 0.22f else 0.09f)
+    val rim = androidx.compose.ui.graphics.Brush.verticalGradient(0f to top, 0.35f to side, 0.75f to side, 1f to bottom)
+    return drawBehind {
+        drawRect(
+            androidx.compose.ui.graphics.Brush.verticalGradient(0f to sheen, 1f to Color.Transparent, endY = size.height * GLASS_SHEEN_REACH),
+            size = androidx.compose.ui.geometry.Size(size.width, size.height * GLASS_SHEEN_REACH),
+        )
+    }.border(maxOf(width, GlassRim), rim, shape)
 }
