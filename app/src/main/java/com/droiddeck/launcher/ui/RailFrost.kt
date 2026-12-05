@@ -56,6 +56,13 @@ internal fun Modifier.frostSource(): Modifier {
     }
 }
 
+@Composable
+internal fun PaneCutout.plusRailStart(): PaneCutout {
+    val ltr = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Ltr
+    val room = RailFrost.startRoom
+    return PaneCutout(left = left + if (ltr) room else 0.dp, top = top, right = right + if (ltr) 0.dp else room)
+}
+
 internal class RailRoomUse { var taken by mutableStateOf(false) }
 
 internal val LocalRailRoom = androidx.compose.runtime.compositionLocalOf<RailRoomUse?> { null }
