@@ -160,6 +160,8 @@ internal fun AgentPageWithControls(
     showControlsWithoutKeyboard: Boolean,
 ) = AgentPageContent(modifier, inputModifier, visible, hidesPet = true, drawer = true)
 
+internal val LocalAgentTab = androidx.compose.runtime.staticCompositionLocalOf { false }
+
 /** Whether the session drawer's chat keeps the model, usage and menu in the editor's row, giving the conversation that row's height. */
 internal object AgentDrawerLayout {
     private const val KEY = "drawer_inline_controls"
@@ -220,7 +222,7 @@ private fun AgentPageContent(
     var setup by rememberSaveable { mutableStateOf(false) }
     val draft = remember { AgentDraft.state(context) }
     if (setup || AgentHost.state == AgentHost.State.MISSING || !(AgentSetup.ready || AgentSetup.completed(context))) {
-        AgentSetupView(modifier, firstControl = inputModifier, onDone = { setup = false })
+        AgentSetupView(if (LocalAgentTab.current) modifier.tabEntry() else modifier, firstControl = inputModifier, onDone = { setup = false })
         return
     }
     var panel by rememberSaveable { mutableStateOf(AgentPanel.NONE) }
@@ -270,17 +272,18 @@ private fun AgentPageContent(
         when (panel) {
             AgentPanel.HISTORY -> {
                 AgentPanelBar(stringResource(R.string.agent_history)) { panel = AgentPanel.NONE }
-                AgentHistory(Modifier.weight(1f)) { panel = AgentPanel.NONE }
+                AgentHistory(Modifier.weight(1f).then(if (LocalAgentTab.current) Modifier.tabEntry() else Modifier)) { panel = AgentPanel.NONE }
             }
             AgentPanel.PROCESSES -> {
                 AgentPanelBar(stringResource(R.string.agent_processes)) { panel = AgentPanel.NONE }
-                AgentProcessList(Modifier.weight(1f))
+                AgentProcessList(Modifier.weight(1f).then(if (LocalAgentTab.current) Modifier.tabEntry() else Modifier))
             }
             AgentPanel.TOOLS -> {
                 AgentPanelBar(stringResource(R.string.agent_tools)) { panel = AgentPanel.NONE }
-                AgentToolsPanel(Modifier.weight(1f))
+                AgentToolsPanel(Modifier.weight(1f).then(if (LocalAgentTab.current) Modifier.tabEntry() else Modifier))
             }
             else -> {
+                if (LocalAgentTab.current) TabEntry { if (!composer.focused && !composer.hasUnconsumedFocusRequest()) composer.open() }
                 if (menuSlot == null && !inline) Box(Modifier.padding(bottom = 6.dp)) { topBar() }
                 when (panel) {
                     AgentPanel.MODEL -> Box(Modifier.heightIn(max = panelMax).verticalScroll(rememberScrollState()).padding(bottom = 8.dp)) { AgentModelPicker() }
@@ -585,7 +588,7 @@ private fun AgentApprovalCard(approval: AgentHost.Approval, more: Int) {
                 Text(stringResource(R.string.agent_approval_title, approval.tool), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = colors.onBackground)
                 if (more > 0) Text(stringResource(R.string.agent_approval_more, more), fontSize = 12.5.sp, color = pal.onSurfaceVariant)
             }
-            SecondaryButton(stringResource(R.string.agent_approval_deny), compact = true, modifier = Modifier.testTag("agent-approval-deny")) {
+            SecondaryButton(stringResource(R.string.agent_approval_deny), compact = true, modifier = (if (LocalAgentTab.current) Modifier.paneEntry() else Modifier).testTag("agent-approval-deny")) {
                 AgentHost.answer(context, approval, allow = false)
             }
             PrimaryButton(stringResource(R.string.agent_approval_allow), compact = true, modifier = Modifier.testTag("agent-approval-allow")) {

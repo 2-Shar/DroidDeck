@@ -1216,7 +1216,7 @@ private fun GameCard(
                     if (b.bottom > -ahead && b.top < screen + ahead && b.width > 0f) com.droiddeck.launcher.stores.StoreSizes.request(ctx, item)
                 }
             }
-            .then(navigation).paneItem("card:${item.key}").then(if (first) Modifier.firstTile() else Modifier)
+            .then(navigation).paneItem("card:${item.key}").then(if (first) Modifier.firstTile().paneEntry() else Modifier)
             .graphicsLayer { scaleX = scale; scaleY = scale; alpha = if (StoresMotion.flying == item.key) 0f else 1f }
             .clip(RoundedCornerShape(10.dp)).glideBorder(hot, RoundedCornerShape(10.dp), pal.signal, pal.line)
             .hoverable(src).clickable(role = androidx.compose.ui.semantics.Role.Button, interactionSource = src, indication = LocalIndication.current, onClick = open).controllerConfirm(onClick = open),
