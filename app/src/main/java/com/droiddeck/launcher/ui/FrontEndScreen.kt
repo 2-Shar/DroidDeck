@@ -409,6 +409,7 @@ internal class FrontFocus {
     var last by mutableStateOf<String?>(null)
     val firstTile = FocusRequester()
     var firstTileAttached = 0
+    var pageEntry: FocusRequester? = null
     fun paneEntry(): FocusRequester {
         val id = last
         return when {
@@ -776,7 +777,7 @@ private fun FrontEndScreenBody(s: FrontEndState, a: FrontEndActions, page: (@Com
             val entry = withTimeoutOrNull(1_000) { snapshotFlow { frontFocus.primaryAttached > 0 }.first { it } }
             if (entry == null) {
                 if (s.dualScreen) focusDualPane()
-                else focusWithinFrames({ frontFocus.focusedRail == null && anyFocused }) { paneRequester }
+                else focusWithinFrames({ frontFocus.focusedRail == null && anyFocused }) { frontFocus.pageEntry ?: paneRequester }
                 return@LaunchedEffect
             }
             focusWithinFrames({ frontFocus.focusedRail == null && anyFocused }) { frontFocus.paneEntry() }

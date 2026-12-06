@@ -4,6 +4,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.focus.FocusRequester
@@ -230,6 +231,12 @@ internal fun SetupPanel(
         SetupTabs.openSection = null
     }
     val chipFocus = remember { List(tabs.size) { FocusRequester() } }
+    val pageFocus = remember { FocusRequester() }
+    val frontFocus = LocalFrontFocus.current
+    if (frontFocus != null) DisposableEffect(frontFocus) {
+        frontFocus.pageEntry = pageFocus
+        onDispose { if (frontFocus.pageEntry === pageFocus) frontFocus.pageEntry = null }
+    }
     var tabTurned by remember { mutableStateOf(false) }
     remember { SettingsSearchHistory.load(ctx) }
     var fromHistory by remember { mutableStateOf(false) }
@@ -285,7 +292,7 @@ internal fun SetupPanel(
             val listing = searching && query.isNotBlank()
             val history = searching && query.isBlank() && SettingsSearchHistory.items.isNotEmpty()
             val fixed = tab == CONTROLLER_TAB && !listing && !history
-            Column(modifier = Modifier.weight(1f).fillMaxWidth().then(if (fixed) Modifier else Modifier.verticalScroll(rememberScrollState()).focusRoom()).padding(bottom = (if (fixed) 0.dp else 24.dp) + railBottomRoom())) {
+            Column(modifier = Modifier.weight(1f).fillMaxWidth().focusRequester(pageFocus).focusGroup().then(if (fixed) Modifier else Modifier.verticalScroll(rememberScrollState()).focusRoom()).padding(bottom = (if (fixed) 0.dp else 24.dp) + railBottomRoom())) {
                 if (listing) SettingsSearchResults(query, frostRow, focusFirst = fromHistory, onSearched = keepSearch) { section -> pick(section.ordinal) }
                 else if (history) SettingsSearchHistoryList(onPick = { fromHistory = true; query = it }) { SettingsSearchHistory.clear(ctx) }
                 else when (tab) {
