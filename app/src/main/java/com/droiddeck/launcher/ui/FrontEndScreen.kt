@@ -776,7 +776,6 @@ private fun FrontEndScreenBody(s: FrontEndState, a: FrontEndActions, page: (@Com
             val entry = withTimeoutOrNull(1_000) { snapshotFlow { frontFocus.primaryAttached > 0 }.first { it } }
             if (entry == null) {
                 if (s.dualScreen) focusDualPane()
-                else focusWithinFrames({ frontFocus.focusedRail == null && anyFocused }) { paneRequester }
                 return@LaunchedEffect
             }
             focusWithinFrames({ frontFocus.focusedRail == null && anyFocused }) { frontFocus.paneEntry() }
