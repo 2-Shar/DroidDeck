@@ -309,7 +309,7 @@ private fun Content(
         return
     }
     if (selected == "agent") {
-        AgentPage(modifier.padding(horizontal = padH).padding(top = padV))
+        androidx.compose.runtime.CompositionLocalProvider(LocalAgentTab provides true) { AgentPage(modifier.padding(horizontal = padH).padding(top = padV)) }
         return
     }
     if (selected == "android-apps") {

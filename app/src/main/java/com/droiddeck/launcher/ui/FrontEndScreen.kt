@@ -407,6 +407,7 @@ internal class FrontFocus {
     var last by mutableStateOf<String?>(null)
     val firstTile = FocusRequester()
     var firstTileAttached = 0
+    var tabEntry by mutableStateOf<(() -> Unit)?>(null)
     fun paneEntry(): FocusRequester {
         val id = last
         return when {
@@ -417,6 +418,24 @@ internal class FrontFocus {
         }
     }
     companion object { const val PRIMARY = "\u0000primary" }
+}
+
+@Composable
+internal fun TabEntry(action: (() -> Unit)?) {
+    val ff = LocalFrontFocus.current ?: return
+    val current = androidx.compose.runtime.rememberUpdatedState(action)
+    val entry = remember { { current.value?.invoke(); Unit } }
+    androidx.compose.runtime.DisposableEffect(ff, action != null) {
+        if (action != null) ff.tabEntry = entry
+        onDispose { if (ff.tabEntry === entry) ff.tabEntry = null }
+    }
+}
+
+@Composable
+internal fun Modifier.tabEntry(): Modifier {
+    val requester = remember { FocusRequester() }
+    TabEntry { runCatching { requester.requestFocus() } }
+    return focusRequester(requester).focusGroup()
 }
 
 @Composable
@@ -757,9 +776,19 @@ private fun FrontEndScreenBody(s: FrontEndState, a: FrontEndActions, page: (@Com
             if (railPicks == 0 || processSettingsPageVisible) return@LaunchedEffect
             kotlinx.coroutines.delay(Motion.ms(PAGE_EXIT_MS).toLong())
             if (inputModeManager.inputMode != InputMode.Keyboard) return@LaunchedEffect
-            val entry = withTimeoutOrNull(1_000) { snapshotFlow { frontFocus.primaryAttached > 0 }.first { it } }
+            val entry = withTimeoutOrNull(1_000) { snapshotFlow { frontFocus.primaryAttached > 0 || frontFocus.tabEntry != null }.first { it } }
             if (entry == null) {
+                if (com.droiddeck.launcher.BuildConfig.DEBUG) android.util.Log.w("FrontFocus", "A on the $railSelection tab has nothing to land on")
                 if (s.dualScreen) focusDualPane()
+                return@LaunchedEffect
+            }
+            val tabEntry = frontFocus.tabEntry
+            if (frontFocus.primaryAttached == 0 && tabEntry != null) {
+                repeat(30) {
+                    withFrameNanos { }
+                    if (frontFocus.focusedRail == null && anyFocused) return@LaunchedEffect
+                    tabEntry()
+                }
                 return@LaunchedEffect
             }
             focusWithinFrames({ frontFocus.focusedRail == null && anyFocused }) { frontFocus.paneEntry() }

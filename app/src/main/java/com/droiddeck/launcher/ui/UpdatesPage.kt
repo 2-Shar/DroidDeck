@@ -141,14 +141,14 @@ internal fun UpdatesPage(s: FrontEndState, a: FrontEndActions, modifier: Modifie
                 ) { a.onBuildWatermark() }
             }
             if (stacked) {
-                Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
+                Column(modifier = Modifier.fillMaxSize().tabEntry().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
                     installed()
                     Box(Modifier.height(18.dp))
                     channel()
                     testers()
                 }
             } else {
-                Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                Row(Modifier.fillMaxSize().tabEntry(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                     Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
                         installed()
                         testers()
