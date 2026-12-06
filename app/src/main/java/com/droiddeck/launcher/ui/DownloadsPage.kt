@@ -1,5 +1,7 @@
 package com.droiddeck.launcher.ui
 
+import androidx.compose.foundation.focusGroup
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -45,17 +47,20 @@ internal fun DownloadsPage(s: FrontEndState, a: FrontEndActions, modifier: Modif
     var hostAt by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
     androidx.compose.runtime.DisposableEffect(Unit) { val page = Any(); StoresMotion.hosting(page); onDispose { StoresMotion.release(page) } }
     androidx.activity.compose.BackHandler(enabled = StoresMotion.stepOpen) { StoresMotion.fold() }
+    val list = androidx.compose.runtime.remember { androidx.compose.ui.focus.FocusRequester() }
+    val gear = androidx.compose.runtime.remember { androidx.compose.ui.focus.FocusRequester() }
+    TabEntry { runCatching { if (com.droiddeck.launcher.stores.StoresState.downloads.isNotEmpty()) list.requestFocus() else gear.requestFocus() } }
     androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize().onGloballyPositioned { hostAt = it.positionInRoot() }) {
     Column(modifier.verticalScroll(rememberScrollState()).focusRoom().padding(bottom = 24.dp + railBottomRoom())) {
         PageHeader(stringResource(R.string.stores_tab_downloads)) {
             Spacer(Modifier.weight(1f))
-            androidx.compose.foundation.layout.Box(Modifier.onGloballyPositioned { gearAt = it.boundsInRoot() }) {
+            androidx.compose.foundation.layout.Box(Modifier.onGloballyPositioned { gearAt = it.boundsInRoot() }.focusRequester(gear)) {
                 SmallIconButton(Icons.Filled.Settings, stringResource(R.string.downloads_settings), tint = MaterialTheme.colorScheme.onSurfaceVariant) {
                     openSettings()
                 }
             }
         }
-        StoresDownloadsPane(s, a)
+        androidx.compose.foundation.layout.Box(Modifier.focusRequester(list).focusGroup()) { StoresDownloadsPane(s, a) }
     }
     StoresMotion.step?.let { ask ->
         androidx.compose.runtime.key(ask) {
